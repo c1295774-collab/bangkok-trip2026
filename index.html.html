@@ -1,0 +1,2610 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>曼谷旅伴 | Bangkok Trip App</title>
+
+  <!-- Google Fonts: Inter & Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Inter"', '"Noto Sans TC"', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#F0FDFA',
+              100: '#CCFBF1',
+              500: '#14B8A6',
+              600: '#0D9488',
+              700: '#0F766E',
+              800: '#115E59',
+            },
+            amber: {
+              400: '#FBBF24',
+              500: '#F59E0B',
+              600: '#D97706',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <!-- FontAwesome 6 CDN -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <!-- Leaflet.js 1.9.4 CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+  <!-- Vue 3 Global Build CDN -->
+  <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+
+  <!-- Leaflet.js 1.9.4 Script -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <style>
+    /* Base App Styling */
+    html, body {
+      background-color: #E5E7EB;
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      overflow: hidden;
+      -webkit-tap-highlight-color: transparent;
+      font-family: 'Inter', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    /* Hide scrollbars cleanly */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Glassmorphism Bottom Tab Bar */
+    .glass-tab {
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+    }
+
+    /* Bottom Sheet Animations */
+    .sheet-fade-enter-active,
+    .sheet-fade-leave-active {
+      transition: opacity 0.22s ease;
+    }
+    .sheet-fade-enter-from,
+    .sheet-fade-leave-to {
+      opacity: 0;
+    }
+
+    .sheet-slide-enter-active,
+    .sheet-slide-leave-active {
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .sheet-slide-enter-from,
+    .sheet-slide-leave-to {
+      transform: translateY(100%);
+    }
+
+    /* Toast Animation */
+    .toast-enter-active,
+    .toast-leave-active {
+      transition: all 0.25s ease;
+    }
+    .toast-enter-from,
+    .toast-leave-to {
+      opacity: 0;
+      transform: translate(-50%, -14px);
+    }
+
+    /* CRITICAL: Leaflet Map Fixes for Tailwind CSS & Flex Layouts */
+    .leaflet-container {
+      width: 100% !important;
+      height: 100% !important;
+      background: #E2E8F0;
+      font-family: 'Inter', 'Noto Sans TC', sans-serif !important;
+    }
+    .leaflet-container img.leaflet-tile,
+    .leaflet-tile-pane img {
+      max-width: none !important;
+      max-height: none !important;
+    }
+    .leaflet-pane { z-index: 10; }
+    .leaflet-top, .leaflet-bottom { z-index: 20; }
+
+    /* Custom Numbered Teardrop Marker */
+    .custom-map-pin {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
+      height: 34px;
+      border-radius: 50% 50% 50% 0;
+      transform: rotate(-45deg);
+      border: 2.5px solid #ffffff;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.3);
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    .custom-map-pin span {
+      transform: rotate(45deg);
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 700;
+      line-height: 1;
+    }
+    .custom-map-pin.active-pin {
+      transform: rotate(-45deg) scale(1.25);
+      box-shadow: 0 6px 18px rgba(15, 118, 110, 0.5);
+    }
+
+    /* iOS-style Pulsing GPS Blue Dot */
+    .user-gps-marker {
+      position: relative;
+      width: 22px;
+      height: 22px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .user-gps-dot {
+      width: 15px;
+      height: 15px;
+      background-color: #2563EB;
+      border: 3px solid #ffffff;
+      border-radius: 50%;
+      box-shadow: 0 2px 8px rgba(37, 99, 235, 0.55);
+      z-index: 2;
+    }
+    .user-gps-pulse {
+      position: absolute;
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background-color: rgba(59, 130, 246, 0.35);
+      animation: gps-pulse 2s infinite cubic-bezier(0.215, 0.61, 0.355, 1);
+      z-index: 1;
+    }
+    @keyframes gps-pulse {
+      0% { transform: scale(0.5); opacity: 0.9; }
+      70% { transform: scale(1.65); opacity: 0; }
+      100% { transform: scale(1.65); opacity: 0; }
+    }
+
+    /* Custom Leaflet Popup Styling */
+    .leaflet-popup-content-wrapper {
+      border-radius: 16px !important;
+      padding: 2px !important;
+      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.18) !important;
+    }
+    .leaflet-popup-content {
+      margin: 10px 12px !important;
+      min-width: 185px;
+    }
+    .leaflet-popup-tip {
+      box-shadow: 0 4px 10px rgba(15, 23, 42, 0.12) !important;
+    }
+  </style>
+</head>
+<body class="flex items-center justify-center sm:p-4">
+
+  <!-- Main Vue App Container (Mobile Fullscreen / Desktop Phone Frame) -->
+  <div id="app" class="relative w-full h-[100dvh] sm:h-[850px] sm:max-h-[94dvh] max-w-md mx-auto bg-[#F6F7F9] sm:rounded-[2.5rem] sm:shadow-2xl sm:border sm:border-white/70 flex flex-col overflow-hidden select-none">
+
+    <!-- Toast Notification -->
+    <transition name="toast">
+      <div v-if="toast.show" class="fixed sm:absolute top-16 left-1/2 -translate-x-1/2 z-[100] bg-slate-900/90 text-white text-xs font-medium px-4 py-2.5 rounded-full shadow-lg flex items-center gap-2 whitespace-nowrap backdrop-blur-md">
+        <i :class="toast.icon" class="text-amber-400"></i>
+        <span>{{ toast.message }}</span>
+      </div>
+    </transition>
+
+    <!-- Fixed App Header -->
+    <header class="shrink-0 bg-white/95 backdrop-blur-md border-b border-slate-200/70 px-4 pt-3.5 pb-3 z-30 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-2xl bg-gradient-to-br from-brand-700 to-brand-500 text-white flex items-center justify-center shadow-sm shadow-brand-700/20">
+          <i class="fa-solid fa-gopuram text-sm"></i>
+        </div>
+        <div>
+          <h1 class="text-[16px] font-bold text-slate-900 leading-tight tracking-tight">曼谷跨年旅伴</h1>
+          <p class="text-[11px] text-slate-400 font-medium">2026/12/30 - 01/05 · 憲、昱</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <!-- Cloud Real-time Sync Status Pill -->
+        <button @click="syncModal.open = true" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border transition active:scale-95"
+          :class="syncStatus === 'connected' ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80' : (syncStatus === 'error' ? 'bg-rose-50 text-rose-600 border-rose-200/80' : 'bg-slate-100 text-slate-500 border-slate-200')">
+          <span class="w-2 h-2 rounded-full"
+            :class="syncStatus === 'connected' ? 'bg-emerald-500 animate-pulse' : (syncStatus === 'error' ? 'bg-rose-500' : 'bg-amber-400 animate-bounce')"></span>
+          <span>{{ syncStatus === 'connected' ? '同步中' : (syncStatus === 'error' ? '未連線' : '連線中') }}</span>
+        </button>
+
+        <!-- Quick Exchange Rate Pill -->
+        <button @click="activeTab = 'split'" class="flex items-center gap-1.5 bg-amber-50 hover:bg-amber-100 active:scale-95 transition text-amber-700 border border-amber-200/80 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold">
+          <i class="fa-solid fa-coins text-amber-500"></i>
+          <span>1฿ ≈ {{ Number(exchangeRate).toFixed(2) }}NT</span>
+        </button>
+
+        <!-- Reset Demo Data Button -->
+        <button @click="openConfirm('重設範例資料', '這將會清除目前房間內所有雲端行程與分帳紀錄，並恢復為預設的曼谷旅遊範例，確定要重設嗎？', resetDemoData)" title="重設範例資料" class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-95 transition text-slate-500 flex items-center justify-center">
+          <i class="fa-solid fa-rotate-left text-xs"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- ========================================== -->
+    <!-- TAB 1: DAILY ITINERARY (每日行程表)          -->
+    <!-- ========================================== -->
+    <main v-show="activeTab === 'itinerary'" class="flex-1 flex flex-col overflow-hidden relative">
+      <!-- Day Selector Pills -->
+      <div class="shrink-0 px-4 py-3 bg-[#F6F7F9]/95 backdrop-blur-sm z-20 flex items-center gap-2 overflow-x-auto no-scrollbar">
+        <button
+          v-for="day in days"
+          :key="day"
+          @click="selectedDay = day"
+          :class="selectedDay === day
+            ? 'bg-brand-700 text-white shadow-md shadow-brand-700/25'
+            : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200/70'"
+          class="shrink-0 px-4 py-2 rounded-full text-xs font-semibold transition-all active:scale-95 flex items-center gap-1.5"
+        >
+          <span>Day {{ day }}</span>
+          <span v-if="dayDates[day]" :class="selectedDay === day ? 'text-teal-100' : 'text-slate-400'" class="text-[10px] font-medium">
+            {{ dayDates[day] }}
+          </span>
+          <span :class="selectedDay === day ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'" class="text-[10px] px-1.5 py-0.5 rounded-full">
+            {{ getDayCount(day) }}
+          </span>
+        </button>
+
+        <!-- Add Day Button -->
+        <button @click="addDay" class="shrink-0 px-3.5 py-2 rounded-full bg-white border border-dashed border-brand-600/50 text-brand-700 hover:bg-brand-50 text-xs font-semibold transition active:scale-95 flex items-center gap-1">
+          <i class="fa-solid fa-plus text-[10px]"></i>
+          <span>新增天數</span>
+        </button>
+      </div>
+
+      <!-- Timeline List -->
+      <div class="flex-1 overflow-y-auto px-4 pb-28 pt-1 no-scrollbar">
+        <!-- Empty State -->
+        <div v-if="currentDayItems.length === 0" class="mt-12 flex flex-col items-center justify-center text-center px-6">
+          <div class="w-16 h-16 rounded-3xl bg-brand-50 text-brand-600 flex items-center justify-center mb-3">
+            <i class="fa-regular fa-calendar-plus text-2xl"></i>
+          </div>
+          <h3 class="text-sm font-bold text-slate-700">Day {{ selectedDay }} 還沒有安排行程</h3>
+          <p class="text-xs text-slate-400 mt-1 mb-4">點擊右下角的「+」按鈕，新增景點後會自動釘選在地圖上！</p>
+          <button @click="openItineraryModal()" class="px-5 py-2.5 rounded-xl bg-brand-700 text-white text-xs font-semibold shadow-sm active:scale-95 transition">
+            + 新增第一筆行程
+          </button>
+        </div>
+
+        <!-- Timeline Cards -->
+        <div v-else class="relative pl-5 space-y-3.5">
+          <!-- Vertical Timeline Line -->
+          <div class="absolute left-[7px] top-4 bottom-4 w-[2px] bg-slate-200/80 rounded-full"></div>
+
+          <div
+            v-for="(item, idx) in currentDayItems"
+            :key="item.id"
+            class="relative group"
+          >
+            <!-- Timeline Number Dot -->
+            <div class="absolute -left-[22px] top-4 w-5 h-5 rounded-full border-2 border-white shadow-sm z-10 flex items-center justify-center text-[10px] font-bold text-white" :style="{ backgroundColor: categoryConfig[item.category]?.dot || '#0F766E' }">
+              {{ idx + 1 }}
+            </div>
+
+            <!-- Itinerary Card -->
+            <div class="bg-white rounded-2xl p-4 shadow-[0_2px_12px_rgba(15,23,42,0.04)] border border-slate-100 transition hover:shadow-md">
+              <div class="flex items-start justify-between gap-2">
+                <!-- Time & Category -->
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="text-xs font-bold text-brand-700 bg-brand-50 px-2.5 py-1 rounded-lg tracking-wide">
+                    {{ item.time }}
+                  </span>
+                  <span :class="categoryConfig[item.category]?.badge || 'bg-slate-100 text-slate-600'" class="text-[11px] font-semibold px-2.5 py-1 rounded-lg flex items-center gap-1">
+                    <i :class="categoryConfig[item.category]?.icon || 'fa-solid fa-location-dot'" class="text-[10px]"></i>
+                    {{ item.category }}
+                  </span>
+                </div>
+
+                <!-- Edit & Delete Quick Icons -->
+                <div class="flex items-center gap-1">
+                  <button @click="openItineraryModal(item)" class="w-7 h-7 rounded-lg text-slate-400 hover:text-brand-700 hover:bg-brand-50 flex items-center justify-center transition active:scale-90" title="編輯">
+                    <i class="fa-solid fa-pen text-[11px]"></i>
+                  </button>
+                  <button @click="deleteItinerary(item.id)" class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 flex items-center justify-center transition active:scale-90" title="刪除">
+                    <i class="fa-solid fa-trash text-[11px]"></i>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Title & Notes -->
+              <h3 class="text-[15px] font-bold text-slate-800 mt-2.5 leading-snug">{{ item.title }}</h3>
+              <p v-if="item.note" class="text-xs text-slate-500 mt-1 leading-relaxed">{{ item.note }}</p>
+
+              <!-- Action Bar -->
+              <div class="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-1.5 text-[11px] text-slate-400">
+                  <i class="fa-solid fa-map-pin text-brand-600/80"></i>
+                  <span v-if="item.lat && item.lng">
+                    {{ getDistanceText(item) ? '距離 ' + getDistanceText(item) : '已標記地圖座標' }}
+                  </span>
+                  <span v-else>未設定座標</span>
+                </div>
+
+                <div class="flex items-center gap-2">
+                  <button @click="viewOnMap(item)" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold transition active:scale-95 flex items-center gap-1">
+                    <i class="fa-regular fa-map text-brand-700"></i>
+                    <span>在地圖查看</span>
+                  </button>
+                  <a :href="getGoogleMapsUrl(item)" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-[11px] font-semibold shadow-sm shadow-brand-700/20 transition active:scale-95 flex items-center gap-1.5">
+                    <i class="fa-solid fa-location-arrow text-[10px]"></i>
+                    <span>導航</span>
+                  </a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Floating Action Button (FAB) -->
+      <button @click="openItineraryModal()" class="absolute bottom-6 right-5 w-14 h-14 rounded-2xl bg-gradient-to-br from-brand-700 to-brand-600 text-white shadow-lg shadow-brand-700/35 flex items-center justify-center hover:brightness-110 active:scale-90 transition z-30">
+        <i class="fa-solid fa-plus text-xl"></i>
+      </button>
+    </main>
+
+    <!-- ========================================== -->
+    <!-- TAB 2: INTEGRATED MAP & NAVIGATION (地圖)    -->
+    <!-- ========================================== -->
+    <main v-show="activeTab === 'map'" class="flex-1 relative w-full overflow-hidden bg-slate-200">
+      <!-- Explicit Full-Size Leaflet Map Container -->
+      <div id="bangkok-map" class="absolute inset-0 w-full h-full z-10"></div>
+
+      <!-- Top Floating Controls: Synced Day Pills + GPS Status Banner -->
+      <div class="absolute top-3 left-3 right-3 z-30 flex flex-col gap-2 pointer-events-none">
+        <!-- Day Switcher Pills (Synced with Itinerary) -->
+        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pointer-events-auto pb-0.5">
+          <button
+            v-for="day in days"
+            :key="'map-day-' + day"
+            @click="selectedDay = day"
+            :class="selectedDay === day ? 'bg-brand-700 text-white shadow-md shadow-brand-700/30' : 'bg-white/95 text-slate-700 shadow-sm border border-slate-200/60'"
+            class="shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold backdrop-blur-md transition active:scale-95 flex items-center gap-1.5"
+          >
+            <i class="fa-solid fa-location-dot text-[10px]" :class="selectedDay === day ? 'text-amber-300' : 'text-brand-600'"></i>
+            <span>Day {{ day }}</span>
+            <span v-if="dayDates[day]" :class="selectedDay === day ? 'text-teal-100' : 'text-slate-400'" class="text-[10px] font-medium">
+              {{ dayDates[day].split(' ')[0] }}
+            </span>
+            <span :class="selectedDay === day ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'" class="text-[10px] px-1.5 py-0.2 rounded-full">
+              {{ getDayCount(day) }}
+            </span>
+          </button>
+        </div>
+
+        <!-- Friendly GPS Status Pill & Simulate Bangkok Location Button -->
+        <div v-if="gpsNotice.show" class="pointer-events-auto bg-white/95 backdrop-blur-md rounded-2xl px-3 py-2 shadow-md border border-slate-200/70 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="w-2 h-2 rounded-full shrink-0" :class="userLocation.isSimulated ? 'bg-blue-500 animate-pulse' : 'bg-amber-500'"></span>
+            <span class="text-[11px] font-medium text-slate-700 truncate">{{ gpsNotice.text }}</span>
+          </div>
+          <button
+            v-if="!userLocation.isSimulated"
+            @click="simulateBangkokLocation"
+            class="shrink-0 px-2.5 py-1 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold shadow-sm active:scale-95 transition flex items-center gap-1"
+          >
+            <i class="fa-solid fa-crosshairs text-[10px]"></i>
+            <span>模擬曼谷定位 (Siam)</span>
+          </button>
+          <button
+            v-else
+            @click="requestRealLocation"
+            class="shrink-0 px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-semibold active:scale-95 transition"
+          >
+            切回真實 GPS
+          </button>
+        </div>
+      </div>
+
+      <!-- Right-Side Floating Map Action Buttons -->
+      <div class="absolute right-3 bottom-40 z-30 flex flex-col gap-2.5">
+        <!-- Switch Map Tile Style Button (Voyager / Esri / OSM - 100% Free, No API Key) -->
+        <button
+          @click="cycleMapStyle"
+          :title="'切換地圖風格：目前為 ' + currentMapStyleLabel"
+          class="h-11 px-2.5 rounded-2xl bg-white/95 hover:bg-white text-slate-700 shadow-lg border border-slate-200/80 backdrop-blur-md flex flex-col items-center justify-center active:scale-90 transition"
+        >
+          <i class="fa-solid fa-layer-group text-sm text-brand-700"></i>
+          <span class="text-[9px] font-bold leading-none mt-0.5 text-slate-600">{{ currentMapStyleShort }}</span>
+        </button>
+
+        <!-- Locate Me Button -->
+        <button
+          @click="locateUserOnMap"
+          title="定位我的位置"
+          class="w-11 h-11 rounded-2xl bg-white/95 hover:bg-white text-blue-600 shadow-lg border border-slate-200/80 backdrop-blur-md flex items-center justify-center active:scale-90 transition"
+        >
+          <i class="fa-solid fa-location-crosshairs text-base" :class="gpsLoading ? 'fa-spin' : ''"></i>
+        </button>
+
+        <!-- Fit All Day's Pins Button -->
+        <button
+          @click="fitDayBounds"
+          title="顯示當天全部景點"
+          class="w-11 h-11 rounded-2xl bg-white/95 hover:bg-white text-brand-700 shadow-lg border border-slate-200/80 backdrop-blur-md flex items-center justify-center active:scale-90 transition"
+        >
+          <i class="fa-solid fa-expand text-base"></i>
+        </button>
+      </div>
+
+      <!-- Bottom Horizontal Scrollable Carousel of Current Day's Pins -->
+      <div class="absolute bottom-3 left-0 right-0 z-30 px-3 pointer-events-none">
+        <div v-if="mapItems.length === 0" class="pointer-events-auto bg-white/95 backdrop-blur-md rounded-2xl p-4 shadow-lg text-center mx-1 border border-slate-100">
+          <p class="text-xs text-slate-600 font-semibold">Day {{ selectedDay }} 尚無含座標的行程景點</p>
+          <button @click="activeTab = 'itinerary'; openItineraryModal()" class="mt-2 px-3.5 py-1.5 rounded-xl bg-brand-700 text-white text-[11px] font-semibold">
+            + 新增行程並自動釘選
+          </button>
+        </div>
+
+        <div v-else ref="carouselRef" class="flex gap-3 overflow-x-auto no-scrollbar snap-x snap-mandatory py-1 pointer-events-auto">
+          <div
+            v-for="(item, index) in mapItems"
+            :key="'card-' + item.id"
+            @click="focusMapItem(item, false)"
+            :class="selectedMapItemId === item.id ? 'ring-2 ring-brand-600 bg-white' : 'bg-white/95'"
+            class="shrink-0 w-[265px] snap-center rounded-2xl p-3.5 shadow-lg backdrop-blur-md border border-slate-100 transition cursor-pointer"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5">
+                <span class="w-5 h-5 rounded-full bg-brand-700 text-white text-[10px] font-bold flex items-center justify-center shadow-sm">
+                  {{ index + 1 }}
+                </span>
+                <span class="text-[11px] font-bold text-slate-600">{{ item.time }}</span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <span v-if="getDistanceText(item)" class="text-[10px] font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-md flex items-center gap-1">
+                  <i class="fa-solid fa-person-walking text-[9px]"></i>
+                  {{ getDistanceText(item) }}
+                </span>
+                <span :class="categoryConfig[item.category]?.badge" class="text-[10px] font-semibold px-2 py-0.5 rounded-md">
+                  {{ item.category }}
+                </span>
+              </div>
+            </div>
+
+            <h4 class="text-sm font-bold text-slate-800 mt-1.5 truncate">{{ item.title }}</h4>
+            <p class="text-[11px] text-slate-500 truncate mt-0.5">{{ item.note || '點擊卡片飛躍至地圖位置' }}</p>
+
+            <div class="mt-2.5 flex items-center justify-between gap-2">
+              <span class="text-[10px] text-slate-400 font-mono">{{ Number(item.lat).toFixed(4) }}, {{ Number(item.lng).toFixed(4) }}</span>
+              <a
+                :href="getGoogleMapsUrl(item)"
+                target="_blank"
+                rel="noopener noreferrer"
+                @click.stop
+                class="px-3 py-1.5 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-[11px] font-semibold flex items-center gap-1.5 shadow-sm active:scale-95 transition"
+              >
+                <i class="fa-solid fa-diamond-turn-right"></i>
+                <span>Google 導航</span>
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- ========================================== -->
+    <!-- TAB 3: SPLIT BILL SYSTEM (分帳系統)          -->
+    <!-- ========================================== -->
+    <main v-show="activeTab === 'split'" class="flex-1 overflow-y-auto px-4 pt-3 pb-28 space-y-4 no-scrollbar relative">
+
+      <!-- Exchange Rate Card -->
+      <div class="bg-white rounded-2xl p-4 shadow-[0_2px_12px_rgba(15,23,42,0.04)] border border-slate-100">
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-amber-50 text-amber-500 flex items-center justify-center">
+              <i class="fa-solid fa-money-bill-transfer"></i>
+            </div>
+            <div>
+              <div class="text-xs font-bold text-slate-800">即時匯率設定</div>
+              <div class="text-[11px] text-slate-400">自動換算泰銖與台幣</div>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5">
+            <span class="text-xs font-semibold text-slate-500">1 THB =</span>
+            <input
+              type="number"
+              step="0.01"
+              min="0.01"
+              v-model.number="exchangeRate"
+              @change="saveExchangeRate"
+              class="w-14 bg-transparent text-right text-sm font-bold text-brand-700 focus:outline-none"
+            />
+            <span class="text-xs font-semibold text-slate-500">TWD</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Auto Settlement Dashboard (自動結算看板) -->
+      <div class="bg-gradient-to-br from-brand-700 to-brand-800 rounded-2xl p-4 text-white shadow-lg shadow-brand-700/20">
+        <div class="flex items-center justify-between mb-3">
+          <div class="flex items-center gap-2">
+            <i class="fa-solid fa-scale-balanced text-amber-400"></i>
+            <h2 class="text-sm font-bold tracking-wide">自動結算看板</h2>
+          </div>
+          <span class="text-[11px] bg-white/15 px-2.5 py-1 rounded-full font-medium">最小轉帳演算法</span>
+        </div>
+
+        <!-- Summary Stats -->
+        <div class="grid grid-cols-2 gap-2.5 mb-4">
+          <div class="bg-white/10 backdrop-blur-sm rounded-xl p-3">
+            <div class="text-[11px] text-teal-100">旅途總花費</div>
+            <div class="text-lg font-bold mt-0.5">฿ {{ formatNum(totalSpentTHB) }}</div>
+            <div class="text-[11px] text-amber-300 font-medium">≈ NT$ {{ formatNum(totalSpentTHB * exchangeRate) }}</div>
+          </div>
+          <div class="bg-white/10 backdrop-blur-sm rounded-xl p-3">
+            <div class="text-[11px] text-teal-100">每人平均分攤</div>
+            <div class="text-lg font-bold mt-0.5">฿ {{ formatNum(averagePerPersonTHB) }}</div>
+            <div class="text-[11px] text-amber-300 font-medium">≈ NT$ {{ formatNum(averagePerPersonTHB * exchangeRate) }}</div>
+          </div>
+        </div>
+
+        <!-- Settlement Results -->
+        <div class="bg-white rounded-xl p-3 text-slate-800">
+          <div v-if="settlements.length === 0" class="flex items-center justify-center gap-2 py-2 text-emerald-600 font-semibold text-xs">
+            <i class="fa-solid fa-circle-check text-base"></i>
+            <span>目前帳目已完全結清，無需轉帳！</span>
+          </div>
+
+          <div v-else class="space-y-2.5">
+            <div class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">建議轉帳方式</div>
+            <div
+              v-for="(s, idx) in settlements"
+              :key="idx"
+              class="flex items-center justify-between bg-slate-50 rounded-xl px-3 py-2.5 border border-slate-100"
+            >
+              <div class="flex items-center gap-2 text-xs font-bold">
+                <span class="px-2 py-1 rounded-lg bg-rose-50 text-rose-600">{{ s.from }}</span>
+                <i class="fa-solid fa-arrow-right text-slate-300 text-[10px]"></i>
+                <span class="px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700">{{ s.to }}</span>
+              </div>
+              <div class="text-right">
+                <div class="text-xs font-bold text-slate-900">฿ {{ formatNum(s.amountTHB) }}</div>
+                <div class="text-[10px] font-semibold text-amber-600">NT$ {{ formatNum(s.amountTHB * exchangeRate) }}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Companions Management (旅伴管理) -->
+      <div class="bg-white rounded-2xl p-4 shadow-[0_2px_12px_rgba(15,23,42,0.04)] border border-slate-100">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+            <i class="fa-solid fa-users text-brand-600"></i>
+            <span>旅伴名單 ({{ companions.length }}人)</span>
+          </h3>
+        </div>
+
+        <div class="flex flex-wrap gap-2 mb-3">
+          <div
+            v-for="person in companions"
+            :key="person"
+            class="flex items-center gap-1.5 bg-brand-50 text-brand-800 px-3 py-1.5 rounded-full text-xs font-semibold border border-brand-100"
+          >
+            <span>{{ person }}</span>
+            <button @click="removeCompanion(person)" class="w-4 h-4 rounded-full hover:bg-brand-200/70 flex items-center justify-center text-brand-600 transition">
+              <i class="fa-solid fa-xmark text-[10px]"></i>
+            </button>
+          </div>
+        </div>
+
+        <form @submit.prevent="addCompanion" class="flex gap-2">
+          <input
+            v-model.trim="newCompanionName"
+            type="text"
+            placeholder="輸入新旅伴名稱..."
+            class="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-600"
+          />
+          <button type="submit" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold active:scale-95 transition">
+            新增
+          </button>
+        </form>
+      </div>
+
+      <!-- Expense Records (消費明細) -->
+      <div class="space-y-2.5">
+        <div class="flex items-center justify-between px-1">
+          <h3 class="text-xs font-bold text-slate-700">消費明細 ({{ expenses.length }})</h3>
+          <button @click="openExpenseModal()" class="text-xs font-semibold text-brand-700 flex items-center gap-1 active:scale-95 transition">
+            <i class="fa-solid fa-circle-plus"></i>
+            <span>記一筆</span>
+          </button>
+        </div>
+
+        <div v-if="expenses.length === 0" class="bg-white rounded-2xl p-8 text-center border border-slate-100">
+          <i class="fa-solid fa-receipt text-2xl text-slate-300 mb-2"></i>
+          <p class="text-xs text-slate-400">尚未有任何消費紀錄</p>
+        </div>
+
+        <div
+          v-for="exp in expenses"
+          :key="exp.id"
+          class="bg-white rounded-2xl p-3.5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] border border-slate-100 flex items-center justify-between gap-3"
+        >
+          <div class="min-w-0 flex-1">
+            <h4 class="text-sm font-bold text-slate-800 truncate">{{ exp.title }}</h4>
+            <div class="text-[11px] text-slate-500 mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span><strong class="text-brand-700">{{ exp.payer }}</strong> 先付</span>
+              <span class="text-slate-300">|</span>
+              <span class="truncate">分攤：{{ exp.splitAmong.join('、') }}</span>
+            </div>
+          </div>
+
+          <div class="text-right shrink-0">
+            <div class="text-sm font-bold text-slate-900">
+              {{ exp.currency === 'THB' ? '฿' : 'NT$' }} {{ formatNum(exp.amount) }}
+            </div>
+            <div class="text-[10px] text-slate-400 font-medium">
+              {{ exp.currency === 'THB' ? '≈ NT$ ' + formatNum(exp.amount * exchangeRate) : '≈ ฿ ' + formatNum(exp.amount / exchangeRate) }}
+            </div>
+            <div class="flex items-center justify-end gap-1 mt-1">
+              <button @click="openExpenseModal(exp)" class="text-[11px] text-slate-400 hover:text-brand-700 px-1.5 py-0.5 rounded">
+                <i class="fa-solid fa-pen"></i>
+              </button>
+              <button @click="deleteExpense(exp.id)" class="text-[11px] text-slate-400 hover:text-rose-500 px-1.5 py-0.5 rounded">
+                <i class="fa-solid fa-trash"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Floating Add Expense Button -->
+      <button @click="openExpenseModal()" class="fixed sm:absolute bottom-24 right-5 w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-500 to-amber-600 text-white shadow-lg shadow-amber-500/35 flex items-center justify-center hover:brightness-105 active:scale-90 transition z-30">
+        <i class="fa-solid fa-plus text-xl"></i>
+      </button>
+    </main>
+
+    <!-- ========================================== -->
+    <!-- BOTTOM GLASSMORPHISM TAB BAR               -->
+    <!-- ========================================== -->
+    <nav class="shrink-0 glass-tab border-t border-slate-200/80 px-6 pt-2 pb-4 sm:pb-3.5 z-40 flex items-center justify-around">
+      <button
+        @click="activeTab = 'itinerary'"
+        :class="activeTab === 'itinerary' ? 'text-brand-700' : 'text-slate-400 hover:text-slate-600'"
+        class="flex flex-col items-center gap-1 w-16 py-1 transition active:scale-95"
+      >
+        <div :class="activeTab === 'itinerary' ? 'bg-brand-50' : 'bg-transparent'" class="w-11 h-7 rounded-full flex items-center justify-center transition">
+          <i class="fa-solid fa-calendar-day text-[17px]"></i>
+        </div>
+        <span class="text-[11px] font-semibold">行程</span>
+      </button>
+
+      <button
+        @click="activeTab = 'map'"
+        :class="activeTab === 'map' ? 'text-brand-700' : 'text-slate-400 hover:text-slate-600'"
+        class="flex flex-col items-center gap-1 w-16 py-1 transition active:scale-95"
+      >
+        <div :class="activeTab === 'map' ? 'bg-brand-50' : 'bg-transparent'" class="w-11 h-7 rounded-full flex items-center justify-center transition">
+          <i class="fa-solid fa-map-location-dot text-[17px]"></i>
+        </div>
+        <span class="text-[11px] font-semibold">地圖</span>
+      </button>
+
+      <button
+        @click="activeTab = 'split'"
+        :class="activeTab === 'split' ? 'text-brand-700' : 'text-slate-400 hover:text-slate-600'"
+        class="flex flex-col items-center gap-1 w-16 py-1 transition active:scale-95"
+      >
+        <div :class="activeTab === 'split' ? 'bg-brand-50' : 'bg-transparent'" class="w-11 h-7 rounded-full flex items-center justify-center transition">
+          <i class="fa-solid fa-wallet text-[17px]"></i>
+        </div>
+        <span class="text-[11px] font-semibold">分帳</span>
+      </button>
+    </nav>
+
+    <!-- ========================================== -->
+    <!-- BOTTOM SHEET: ITINERARY ADD / EDIT         -->
+    <!-- ========================================== -->
+    <transition name="sheet-fade">
+      <div v-if="itineraryModal.open" @click.self="itineraryModal.open = false" class="fixed sm:absolute inset-0 bg-slate-900/45 backdrop-blur-[2px] z-50 flex items-end justify-center">
+        <transition name="sheet-slide" appear>
+          <div class="w-full bg-white rounded-t-3xl p-5 pb-7 shadow-2xl max-h-[88%] overflow-y-auto no-scrollbar">
+            <div class="w-10 h-1 bg-slate-200 rounded-full mx-auto mb-4"></div>
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="text-base font-bold text-slate-900">{{ itineraryModal.isEdit ? '編輯行程' : '新增行程' }} (Day {{ itineraryForm.day }})</h3>
+              <button @click="itineraryModal.open = false" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center">
+                <i class="fa-solid fa-xmark text-sm"></i>
+              </button>
+            </div>
+
+            <!-- Quick Select Popular Bangkok Spots -->
+            <div class="mb-3.5">
+              <label class="block text-[11px] font-semibold text-slate-400 mb-1.5">熱門曼谷景點快選 (自動帶入精準座標)</label>
+              <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
+                <button
+                  type="button"
+                  v-for="spot in bangkokPresets"
+                  :key="spot.title"
+                  @click="applyPresetSpot(spot)"
+                  class="shrink-0 px-2.5 py-1.5 rounded-xl bg-brand-50 hover:bg-brand-100 text-brand-800 text-[11px] font-semibold border border-brand-100 transition active:scale-95"
+                >
+                  {{ spot.short }}
+                </button>
+              </div>
+            </div>
+
+            <form @submit.prevent="saveItinerary" class="space-y-3.5">
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">時間</label>
+                  <input v-model="itineraryForm.time" type="time" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-medium focus:outline-none focus:border-brand-600" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">分類</label>
+                  <select v-model="itineraryForm.category" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-medium focus:outline-none focus:border-brand-600">
+                    <option v-for="cat in categories" :key="cat" :value="cat">{{ cat }}</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">地點名稱</label>
+                <input v-model.trim="itineraryForm.title" type="text" required placeholder="輸入任一曼谷景點，儲存時自動查詢座標" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-brand-600" />
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">備註 (選填)</label>
+                <textarea v-model.trim="itineraryForm.note" rows="2" placeholder="必吃餐點、交通方式或門票資訊..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-brand-600 resize-none"></textarea>
+              </div>
+
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">緯度 Lat (留空自動查詢)</label>
+                  <input v-model.number="itineraryForm.lat" type="number" step="any" placeholder="自動定位" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono focus:outline-none focus:border-brand-600" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">經度 Lng (留空自動查詢)</label>
+                  <input v-model.number="itineraryForm.lng" type="number" step="any" placeholder="自動定位" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono focus:outline-none focus:border-brand-600" />
+                </div>
+              </div>
+
+              <button type="submit" :disabled="isGeocoding" class="w-full py-3 rounded-xl bg-brand-700 hover:bg-brand-800 disabled:opacity-60 text-white font-bold text-sm shadow-md shadow-brand-700/20 active:scale-[0.98] transition mt-2 flex items-center justify-center gap-2">
+                <i v-if="isGeocoding" class="fa-solid fa-spinner fa-spin"></i>
+                <span>{{ isGeocoding ? '正在查詢曼谷座標...' : (itineraryModal.isEdit ? '儲存變更' : '加入行程並釘選地圖') }}</span>
+              </button>
+            </form>
+          </div>
+        </transition>
+      </div>
+    </transition>
+
+    <!-- ========================================== -->
+    <!-- BOTTOM SHEET: EXPENSE ADD / EDIT           -->
+    <!-- ========================================== -->
+    <transition name="sheet-fade">
+      <div v-if="expenseModal.open" @click.self="expenseModal.open = false" class="fixed sm:absolute inset-0 bg-slate-900/45 backdrop-blur-[2px] z-50 flex items-end justify-center">
+        <transition name="sheet-slide" appear>
+          <div class="w-full bg-white rounded-t-3xl p-5 pb-7 shadow-2xl max-h-[88%] overflow-y-auto no-scrollbar">
+            <div class="w-10 h-1 bg-slate-200 rounded-full mx-auto mb-4"></div>
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="text-base font-bold text-slate-900">{{ expenseModal.isEdit ? '編輯消費' : '記一筆消費' }}</h3>
+              <button @click="expenseModal.open = false" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center">
+                <i class="fa-solid fa-xmark text-sm"></i>
+              </button>
+            </div>
+
+            <form @submit.prevent="saveExpense" class="space-y-3.5">
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">消費項目</label>
+                <input v-model.trim="expenseForm.title" type="text" required placeholder="例如：建興酒家咖哩螃蟹、Grab 車資" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-brand-600" />
+              </div>
+
+              <div class="grid grid-cols-3 gap-2.5">
+                <div class="col-span-2">
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">金額</label>
+                  <input v-model.number="expenseForm.amount" type="number" step="any" min="0.01" required placeholder="0" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-bold focus:outline-none focus:border-brand-600" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">幣別</label>
+                  <select v-model="expenseForm.currency" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-bold focus:outline-none focus:border-brand-600">
+                    <option value="THB">฿ THB</option>
+                    <option value="TWD">NT$ TWD</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1.5">誰先付錢？</label>
+                <div class="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    v-for="person in companions"
+                    :key="'payer-' + person"
+                    @click="expenseForm.payer = person"
+                    :class="expenseForm.payer === person ? 'bg-brand-700 text-white shadow-sm' : 'bg-slate-100 text-slate-600'"
+                    class="px-3.5 py-1.5 rounded-xl text-xs font-semibold transition active:scale-95"
+                  >
+                    {{ person }}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <div class="flex items-center justify-between mb-1.5">
+                  <label class="text-xs font-semibold text-slate-600">由誰平分？</label>
+                  <button type="button" @click="toggleAllSplit" class="text-[11px] font-semibold text-brand-700">
+                    {{ expenseForm.splitAmong.length === companions.length ? '取消全選' : '全選旅伴' }}
+                  </button>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    v-for="person in companions"
+                    :key="'split-' + person"
+                    @click="toggleSplitPerson(person)"
+                    :class="expenseForm.splitAmong.includes(person) ? 'bg-amber-500 text-white shadow-sm' : 'bg-slate-100 text-slate-600'"
+                    class="px-3.5 py-1.5 rounded-xl text-xs font-semibold transition active:scale-95 flex items-center gap-1"
+                  >
+                    <i v-if="expenseForm.splitAmong.includes(person)" class="fa-solid fa-check text-[10px]"></i>
+                    <span>{{ person }}</span>
+                  </button>
+                </div>
+              </div>
+
+              <button type="submit" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-sm shadow-md shadow-amber-500/25 active:scale-[0.98] transition mt-2">
+                {{ expenseModal.isEdit ? '儲存消費變更' : '加入消費並自動結算' }}
+              </button>
+            </form>
+          </div>
+        </transition>
+      </div>
+    </transition>
+
+    <!-- ========================================== -->
+    <!-- BOTTOM SHEET: CLOUD SYNC & CO-EDIT         -->
+    <!-- ========================================== -->
+    <transition name="sheet-fade">
+      <div v-if="syncModal.open" @click.self="syncModal.open = false" class="fixed sm:absolute inset-0 bg-slate-900/45 backdrop-blur-[2px] z-50 flex items-end justify-center">
+        <transition name="sheet-slide" appear>
+          <div class="w-full bg-white rounded-t-3xl p-5 pb-7 shadow-2xl max-h-[88%] overflow-y-auto no-scrollbar">
+            <div class="w-10 h-1 bg-slate-200 rounded-full mx-auto mb-4"></div>
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                <i class="fa-solid fa-cloud text-brand-600"></i>
+                <span>多人即時共同編輯</span>
+              </h3>
+              <button @click="syncModal.open = false" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center">
+                <i class="fa-solid fa-xmark text-sm"></i>
+              </button>
+            </div>
+
+            <!-- Connection Status Banner -->
+            <div class="rounded-2xl p-3.5 mb-4 border"
+              :class="syncStatus === 'connected' ? 'bg-emerald-50/80 border-emerald-200 text-emerald-800' : (syncStatus === 'error' ? 'bg-rose-50 border-rose-200 text-rose-700' : 'bg-amber-50 border-amber-200 text-amber-800')">
+              <div class="flex items-center gap-2 text-xs font-bold">
+                <i :class="syncStatus === 'connected' ? 'fa-solid fa-circle-check text-emerald-600' : (syncStatus === 'error' ? 'fa-solid fa-circle-exclamation text-rose-500' : 'fa-solid fa-spinner fa-spin text-amber-500')"></i>
+                <span>{{ syncStatusText }}</span>
+              </div>
+              <p v-if="syncErrorMsg" class="text-[11px] mt-1 opacity-85">{{ syncErrorMsg }}</p>
+            </div>
+
+            <!-- Room Code Management -->
+            <div class="space-y-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">目前協作行程房號 (與朋友輸入相同房號即可即時同步)</label>
+                <div class="flex gap-2">
+                  <input
+                    v-model.trim="roomInput"
+                    type="text"
+                    placeholder="例如：bangkok-2026"
+                    class="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-mono font-bold text-slate-800 focus:outline-none focus:border-brand-600"
+                  />
+                  <button @click="switchRoom" class="px-4 py-2.5 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold active:scale-95 transition">
+                    切換房間
+                  </button>
+                </div>
+              </div>
+
+              <button @click="copyRoomCode" class="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition">
+                <i class="fa-regular fa-copy text-brand-700"></i>
+                <span>複製目前房號 ({{ currentRoomId }}) 傳給朋友</span>
+              </button>
+
+              <button @click="copyShareLink" class="w-full py-2.5 rounded-xl bg-brand-50 hover:bg-brand-100 text-brand-800 border border-brand-200/80 text-xs font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition">
+                <i class="fa-solid fa-link text-brand-700"></i>
+                <span>複製專屬共同編輯網址 (?room={{ currentRoomId }})</span>
+              </button>
+
+              <!-- Complete User ID Display for Multi-User Discoverability -->
+              <div class="bg-slate-50 rounded-2xl p-3 border border-slate-200/70">
+                <div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">你的雲端協作識別碼 (User ID)</div>
+                <div class="text-[11px] font-mono text-slate-600 break-all select-text">{{ currentUserId || '尚未登入' }}</div>
+              </div>
+            </div>
+          </div>
+        </transition>
+      </div>
+    </transition>
+
+    <!-- ========================================== -->
+    <!-- CUSTOM CONFIRMATION MODAL (No alert/confirm)-->
+    <!-- ========================================== -->
+    <transition name="sheet-fade">
+      <div v-if="confirmModal.open" @click.self="confirmModal.open = false" class="fixed sm:absolute inset-0 bg-slate-900/50 backdrop-blur-[2px] z-[60] flex items-center justify-center p-6">
+        <div class="w-full max-w-xs bg-white rounded-3xl p-5 shadow-2xl text-center">
+          <div class="w-12 h-12 rounded-2xl bg-amber-50 text-amber-500 flex items-center justify-center mx-auto mb-3">
+            <i class="fa-solid fa-triangle-exclamation text-xl"></i>
+          </div>
+          <h3 class="text-base font-bold text-slate-900">{{ confirmModal.title }}</h3>
+          <p class="text-xs text-slate-500 mt-1.5 leading-relaxed">{{ confirmModal.message }}</p>
+          <div class="grid grid-cols-2 gap-2.5 mt-5">
+            <button @click="confirmModal.open = false" class="py-2.5 rounded-xl bg-slate-100 text-slate-600 text-xs font-bold active:scale-95 transition">
+              取消
+            </button>
+            <button @click="executeConfirm" class="py-2.5 rounded-xl bg-brand-700 text-white text-xs font-bold shadow-sm active:scale-95 transition">
+              確定
+            </button>
+          </div>
+        </div>
+      </div>
+    </transition>
+
+  </div>
+
+  <!-- Vue 3 + Firebase Firestore Real-time Sync Logic -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore,
+      doc,
+      getDoc,
+      setDoc,
+      updateDoc,
+      deleteDoc,
+      getDocs,
+      collection,
+      onSnapshot
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    const { createApp, ref, computed, watch, onMounted, onUnmounted, nextTick } = window.Vue;
+    const L = window.L;
+
+    // =========================================================================
+    // ★ FIREBASE 設定區（Key 就填在這裡！）
+    //   1. 在右側 Preview 預覽環境中會自動連線內建資料庫，可直接測試同步。
+    //   2. 若要下載 HTML 自行部署給朋友用，請把 Firebase Console 複製的 6 個欄位覆蓋貼在下方：
+    // =========================================================================
+    const MY_FIREBASE_CONFIG = {
+      apiKey: "AIzaSyDHGJdYyIUzmQCNQlXoGcVgZ-ANbQzf72A",                        // 👈 貼上你的 apiKey
+      authDomain: "bankok-5dffb.firebaseapp.com", // 👈 貼上你的 authDomain
+      projectId: "bankok-5dffb",                  // 👈 貼上你的 projectId
+      storageBucket: "bankok-5dffb.firebasestorage.app", // 👈 貼上你的 storageBucket
+      messagingSenderId: "322671036618", // 👈 貼上你的 messagingSenderId
+      appId: "1:322671036618:web:5442f4d9045d6b41e9cc33"                           // 👈 貼上你的 appId
+    };
+
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'bangkok-trip-2026';
+    const resolvedFirebaseConfig = typeof __firebase_config !== 'undefined'
+      ? JSON.parse(__firebase_config)
+      : MY_FIREBASE_CONFIG;
+
+    // Initialize Firebase App, Auth & Firestore
+    let firebaseApp = null;
+    let auth = null;
+    let db = null;
+    let firebaseInitError = '';
+
+    try {
+      if (resolvedFirebaseConfig && resolvedFirebaseConfig.apiKey && resolvedFirebaseConfig.apiKey !== 'YOUR_API_KEY') {
+        firebaseApp = initializeApp(resolvedFirebaseConfig);
+        auth = getAuth(firebaseApp);
+        db = getFirestore(firebaseApp);
+      } else {
+        firebaseInitError = '尚未填入 Firebase API Key，請參考說明將 MY_FIREBASE_CONFIG 替換為你的金鑰。';
+      }
+    } catch (err) {
+      console.error('Firebase init error:', err);
+      firebaseInitError = 'Firebase 初始化失敗：' + err.message;
+    }
+
+    // 2026-2027 曼谷跨年自由行 (7天6夜) 行程資料與精準座標
+    const getDefaultData = () => ({
+      days: [1, 2, 3, 4, 5, 6, 7],
+      exchangeRate: 0.95,
+      companions: ['憲', '昱'],
+      itinerary: [
+        // Day 1 - 12/30 (三)
+        {
+          id: 'nye-1-1',
+          day: 1,
+          time: '09:50',
+          category: '交通',
+          title: '抵達曼谷 (華航 CI834 07:00-09:50)',
+          note: '交通：飛機 / 機場快線 (ARL) / Grab｜抵達素萬那普機場 (BKK)，入境與開通網卡 (09:50-10:10)',
+          lat: 13.6900,
+          lng: 100.7501
+        },
+        {
+          id: 'nye-1-2',
+          day: 1,
+          time: '11:30',
+          category: '住宿',
+          title: 'Jace Siam Hotel 辦理入住放行李',
+          note: '交通：機場快線 / BTS / Grab｜Check-in 寄放行李，前往暹羅商圈',
+          lat: 13.7462,
+          lng: 100.5312
+        },
+        {
+          id: 'nye-1-3',
+          day: 1,
+          time: '12:30',
+          category: '美食',
+          title: 'Here-hai (蟹肉炒飯、滑蛋必點) / 榮泰河粉',
+          note: '交通：步行 / BTS / Grab｜午餐：本店需搭車，就近可去 Siam Paragon 分店；有胃考慮榮泰河粉',
+          lat: 13.7466,
+          lng: 100.5347
+        },
+        {
+          id: 'nye-1-4',
+          day: 1,
+          time: '17:30',
+          category: '購物',
+          title: 'Siam Paragon 百麗宮周邊逛街 + 晚餐 + 按摩',
+          note: '交通：步行｜傍晚/晚上：暹羅商圈自由探索',
+          lat: 13.7466,
+          lng: 100.5347
+        },
+
+        // Day 2 - 12/31 (四)
+        {
+          id: 'nye-2-1',
+          day: 2,
+          time: '10:00',
+          category: '景點',
+          title: '上午待安排 (自由探索)',
+          note: '預留自由探索',
+          lat: null,
+          lng: null
+        },
+        {
+          id: 'nye-2-2',
+          day: 2,
+          time: '14:00',
+          category: '景點',
+          title: '下午待安排 (自由探索)',
+          note: '預留自由探索',
+          lat: null,
+          lng: null
+        },
+        {
+          id: 'nye-2-3',
+          day: 2,
+          time: '20:00',
+          category: '景點',
+          title: '曼谷跨年倒數煙火 (ICONSIAM 或 Central World)',
+          note: '交通：BTS / 步行｜晚上/跨年：跨年夜人潮眾多，建議提早卡位並留意交通管制',
+          lat: 13.7267,
+          lng: 100.5100
+        },
+
+        // Day 3 - 01/01 (五)
+        {
+          id: 'nye-3-1',
+          day: 3,
+          time: '08:00',
+          category: '住宿',
+          title: 'Jace Siam Hotel 退房，移動至 515 VICTORY Hotel 寄放行李',
+          note: '交通：BTS / 步行｜08:00-08:30：BTS Siam → Victory Monument 站',
+          lat: 13.7634,
+          lng: 100.5372
+        },
+        {
+          id: 'nye-3-2',
+          day: 3,
+          time: '09:00',
+          category: '美食',
+          title: 'Baan Kuay Tiew Ruathong (勝利紀念碑船麵街)',
+          note: '交通：步行｜營業時間 09:00-20:30，離飯店很近',
+          lat: 13.7647,
+          lng: 100.5392
+        },
+        {
+          id: 'nye-3-3',
+          day: 3,
+          time: '10:00',
+          category: '景點',
+          title: '水門寺 (Wat Paknam)',
+          note: '交通：計程車 Grab｜參觀大佛與琉璃佛塔',
+          lat: 13.7219,
+          lng: 100.4705
+        },
+        {
+          id: 'nye-3-4',
+          day: 3,
+          time: '11:00',
+          category: '美食',
+          title: 'Hidden Bangkok Bistro',
+          note: '交通：步行 / Grab｜11:00-12:00：網美咖啡店，必點雞翅',
+          lat: 13.7204,
+          lng: 100.4718
+        },
+        {
+          id: 'nye-3-5',
+          day: 3,
+          time: '14:00',
+          category: '購物',
+          title: 'ICONSIAM 暹羅天地逛街',
+          note: '交通：Grab / 渡輪｜下午：室內水上市場、吹冷氣逛街',
+          lat: 13.7267,
+          lng: 100.5100
+        },
+        {
+          id: 'nye-3-6',
+          day: 3,
+          time: '18:30',
+          category: '美食',
+          title: '耀華力路唐人街夜市 (Yaowarat)',
+          note: '交通：Grab / 跨河渡輪｜斜對岸直達！必吃米其林陳億粿條、排隊爆漿炭烤麵包、蒙哥蚵仔煎、T&K海鮮與燕窩甜湯',
+          lat: 13.7410,
+          lng: 100.5085
+        },
+
+        // Day 4 - 01/02 (六)
+        {
+          id: 'nye-4-1',
+          day: 4,
+          time: '09:00',
+          category: '購物',
+          title: '恰圖恰週末市集 (Chatuchak Weekend Market)',
+          note: '交通：BTS Mo Chit 站｜09:00-12:00：週末限定最大市集，採購服飾與小物',
+          lat: 13.7999,
+          lng: 100.5504
+        },
+        {
+          id: 'nye-4-2',
+          day: 4,
+          time: '14:00',
+          category: '景點',
+          title: '下午待安排 (自由探索)',
+          note: '預留自由探索',
+          lat: null,
+          lng: null
+        },
+        {
+          id: 'nye-4-3',
+          day: 4,
+          time: '19:30',
+          category: '美食',
+          title: '曼谷高空景觀酒吧 (待選)',
+          note: '交通：BTS / Grab｜晚上：欣賞曼谷高空夜景',
+          lat: 13.7235,
+          lng: 100.5283
+        },
+
+        // Day 5 - 01/03 (日)
+        {
+          id: 'nye-5-1',
+          day: 5,
+          time: '09:00',
+          category: '景點',
+          title: '丹嫩莎朵水上市場 + 美功鐵道市場 (KKday 一日遊)',
+          note: '交通：一日遊專車｜09:00-17:00：依 KKday 集合時間與地點報到',
+          lat: 13.4074,
+          lng: 99.9989
+        },
+        {
+          id: 'nye-5-2',
+          day: 5,
+          time: '18:00',
+          category: '購物',
+          title: 'Central World 逛街 + 按摩',
+          note: '交通：步行 / BTS｜回市區吃晚餐與放鬆按摩',
+          lat: 13.7466,
+          lng: 100.5393
+        },
+
+        // Day 6 - 01/04 (一)
+        {
+          id: 'nye-6-1',
+          day: 6,
+          time: '11:00',
+          category: '景點',
+          title: 'LV 展覽 (LV The Place Bangkok)',
+          note: '交通：BTS Chit Lom 站｜位於 Gaysorn Amarin，與午餐同棟超順路',
+          lat: 13.7443,
+          lng: 100.5413
+        },
+        {
+          id: 'nye-6-2',
+          day: 6,
+          time: '12:00',
+          category: '美食',
+          title: 'Copper Beyond Buffet (已預約)',
+          note: '交通：步行 (同棟)｜Gaysorn Amarin 分店，已預付 NT$ 2,998',
+          lat: 13.7443,
+          lng: 100.5413
+        },
+        {
+          id: 'nye-6-3',
+          day: 6,
+          time: '14:00',
+          category: '購物',
+          title: 'Gaysorn Amarin 百貨探索悠閒逛街',
+          note: '交通：步行｜14:00-15:00：在商場內散步消化、逛特色設計選品店與潮流專櫃',
+          lat: 13.7443,
+          lng: 100.5413
+        },
+        {
+          id: 'nye-6-4',
+          day: 6,
+          time: '15:00',
+          category: '交通',
+          title: '移動至 Asiatique 河濱碼頭夜市',
+          note: '交通：BTS + 免費接駁船｜15:00-16:00：BTS Chit Lom → Siam 同月台轉席隆線至 Saphan Taksin (S6，約15分)；2號出口至沙吞碼頭搭 16:00 開航免費接駁船 (約10分)',
+          lat: 13.7189,
+          lng: 100.5133
+        },
+        {
+          id: 'nye-6-5',
+          day: 6,
+          time: '16:00',
+          category: '景點',
+          title: '侏羅紀世界沉浸展 (Jurassic World: The Experience)',
+          note: '交通：步行 (Asiatique 園區內)｜16:00-17:30：體驗 1:1 電影擬真機械恐龍、暴龍聲光震撼與 Mr. DNA 互動 (約 60-90 分鐘，全室內冷氣)',
+          lat: 13.7045,
+          lng: 100.5034
+        },
+        {
+          id: 'nye-6-6',
+          day: 6,
+          time: '17:30',
+          category: '景點',
+          title: 'Asiatique 碼頭夜市夕陽散步 & 美食市集',
+          note: '交通：步行｜17:30-19:00：沿河岸看夕陽、與地標摩天輪合影、逛文創手工藝品店與美食市集',
+          lat: 13.7045,
+          lng: 100.5034
+        },
+        {
+          id: 'nye-6-7',
+          day: 6,
+          time: '19:00',
+          category: '交通',
+          title: '搭乘接駁船返回市區',
+          note: '交通：免費接駁船 + BTS｜19:00-19:40：搭 Asiatique 免費接駁船回沙吞碼頭，轉 BTS 返回 Chit Lom 站',
+          lat: 13.7441,
+          lng: 100.5430
+        },
+        {
+          id: 'nye-6-8',
+          day: 6,
+          time: '19:40',
+          category: '購物',
+          title: 'Big C Ratchadamri 大採買伴手禮 + 泰式按摩',
+          note: '交通：步行｜19:40-22:00：Gaysorn Amarin 對面 Big C Supercenter 採買零食、手標泰奶與藥妝名產，完畢後於周邊按摩放鬆',
+          lat: 13.7471,
+          lng: 100.5405
+        },
+        {
+          id: 'nye-6-9',
+          day: 6,
+          time: '22:00',
+          category: '住宿',
+          title: '返回 515 VICTORY Hotel 整理行李',
+          note: '交通：BTS｜22:00~：搭 BTS 返回勝利紀念碑站飯店打包戰利品，休息準備 Day 7 清晨 06:30 出發前往機場',
+          lat: 13.7634,
+          lng: 100.5372
+        },
+
+        // Day 7 - 01/05 (二)
+        {
+          id: 'nye-7-1',
+          day: 7,
+          time: '06:30',
+          category: '交通',
+          title: '515 VICTORY Hotel 退房出發',
+          note: '交通：步行 + BTS + 機場快線 (ARL) / Grab｜06:50 前須搭上捷運 (步行+搭車約 1 小時)',
+          lat: 13.7634,
+          lng: 100.5372
+        },
+        {
+          id: 'nye-7-2',
+          day: 7,
+          time: '07:40',
+          category: '交通',
+          title: '抵達素萬那普機場 (BKK)，搭華航 CI834 (10:55-15:25)',
+          note: '交通：飛機 (CI834)｜07:40 前抵達：辦理退稅、托運、出境與免稅店採買',
+          lat: 13.6900,
+          lng: 100.7501
+        },
+        {
+          id: 'nye-7-3',
+          day: 7,
+          time: '15:25',
+          category: '交通',
+          title: '抵達台北桃園國際機場 (T1)，返家',
+          note: '交通：機場捷運 / 接送｜圓滿結束曼谷跨年之旅',
+          lat: null,
+          lng: null
+        }
+      ],
+      expenses: [
+        {
+          id: 'exp-nye-1',
+          title: 'Copper Beyond Buffet (已預付)',
+          amount: 2998,
+          currency: 'TWD',
+          payer: '憲',
+          splitAmong: ['憲', '昱']
+        }
+      ]
+    });
+
+    // Popular Bangkok Presets for Quick Add
+    const bangkokPresets = [
+      { short: '四面佛', title: '四面佛 Erawan Shrine', category: '景點', lat: 13.7442, lng: 100.5404 },
+      { short: '喬德夜市', title: '喬德夜市 Jodd Fairs', category: '美食', lat: 13.7568, lng: 100.5666 },
+      { short: 'Terminal 21', title: 'Terminal 21 美食街', category: '美食', lat: 13.7377, lng: 100.5603 },
+      { short: '臥佛寺', title: '臥佛寺 Wat Pho', category: '景點', lat: 13.7465, lng: 100.4933 },
+      { short: '水門市場', title: '水門市場 Platinum Mall', category: '購物', lat: 13.7501, lng: 100.5396 },
+      { short: 'Siam Square', title: 'Siam Square 暹羅廣場', category: '購物', lat: 13.7456, lng: 100.5331 },
+      { short: '考山路', title: '考山路夜市 Khao San Road', category: '美食', lat: 13.7589, lng: 100.4974 }
+    ];
+
+    createApp({
+      setup() {
+        // Core State
+        const activeTab = ref('itinerary');
+        const days = ref([1, 2, 3, 4, 5, 6, 7]);
+        const dayDates = {
+          1: '12/30 (三)',
+          2: '12/31 (四)',
+          3: '01/01 (五)',
+          4: '01/02 (六)',
+          5: '01/03 (日)',
+          6: '01/04 (一)',
+          7: '01/05 (二)'
+        };
+        const selectedDay = ref(1);
+        const itinerary = ref([]);
+        const companions = ref([]);
+        const expenses = ref([]);
+        const exchangeRate = ref(0.95);
+        const newCompanionName = ref('');
+
+        // Firebase Cloud Sync State
+        const urlRoomParam = new URLSearchParams(window.location.search).get('room');
+        const initialRoom = (urlRoomParam || '').trim().replace(/[^a-zA-Z0-9_-]/g, '') || 'bangkok-2026';
+        const currentUser = ref(null);
+        const currentUserId = computed(() => currentUser.value?.uid || '');
+        const syncStatus = ref('connecting'); // 'connecting' | 'connected' | 'error'
+        const syncErrorMsg = ref('');
+        const currentRoomId = ref(initialRoom);
+        const roomInput = ref(initialRoom);
+        const syncModal = ref({ open: false });
+
+        let unsubMeta = null;
+        let unsubItinerary = null;
+        let unsubExpenses = null;
+        let unsubAuth = null;
+
+        const syncStatusText = computed(() => {
+          if (syncStatus.value === 'connected') return `已連線 Firebase 即時同步 (房間：${currentRoomId.value})`;
+          if (syncStatus.value === 'error') return '雲端資料庫未連線';
+          return '正在連線至 Firebase 雲端資料庫...';
+        });
+
+        // Map & GPS State
+        let mapInstance = null;
+        let activeTileLayer = null;
+        let polylinesLayer = null;
+        let markersLayer = null;
+        let userLocationLayer = null;
+        const selectedMapItemId = ref(null);
+        const carouselRef = ref(null);
+        const gpsLoading = ref(false);
+        const isGeocoding = ref(false);
+        const mapStyleKey = ref('google_en');
+        const userLocation = ref({
+          lat: null,
+          lng: null,
+          accuracy: 50,
+          isSimulated: false
+        });
+        const gpsNotice = ref({
+          show: true,
+          text: '點擊右側定位鈕取得 GPS，或立即模擬曼谷定位'
+        });
+
+        // 100% Free, No-API-Key Public Tile Layers (Default: English Labels)
+        const tileLayersConfig = {
+          google_en: {
+            label: '英文地圖 (Google EN)',
+            short: '英文',
+            url: 'https://mt{s}.google.com/vt/lyrs=m&hl=en&x={x}&y={y}&z={z}',
+            options: { maxZoom: 20, subdomains: ['0', '1', '2', '3'] }
+          },
+          esri_en: {
+            label: '英文街道 (Esri EN)',
+            short: '街道',
+            url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+            options: { maxZoom: 19 }
+          },
+          google_zh: {
+            label: '繁體中文 (Google 中文)',
+            short: '中文',
+            url: 'https://mt{s}.google.com/vt/lyrs=m&hl=zh-TW&x={x}&y={y}&z={z}',
+            options: { maxZoom: 20, subdomains: ['0', '1', '2', '3'] }
+          },
+          voyager: {
+            label: 'CartoDB 簡約風格',
+            short: '簡約',
+            url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+            options: { maxZoom: 19, subdomains: 'abcd' }
+          }
+        };
+        const tileOrder = ['google_en', 'esri_en', 'google_zh', 'voyager'];
+        const currentMapStyleLabel = computed(() => tileLayersConfig[mapStyleKey.value]?.label || '英文地圖 (Google EN)');
+        const currentMapStyleShort = computed(() => tileLayersConfig[mapStyleKey.value]?.short || '英文');
+        let geoWatchId = null;
+        let tileErrorCount = 0;
+        const markerMap = new Map();
+
+        // Modals & Toast State
+        const toast = ref({ show: false, message: '', icon: 'fa-solid fa-circle-check' });
+        let toastTimer = null;
+
+        const itineraryModal = ref({ open: false, isEdit: false, editId: null });
+        const itineraryForm = ref({ day: 1, time: '10:00', category: '景點', title: '', note: '', lat: null, lng: null });
+
+        const expenseModal = ref({ open: false, isEdit: false, editId: null });
+        const expenseForm = ref({ title: '', amount: null, currency: 'THB', payer: '', splitAmong: [] });
+
+        const confirmModal = ref({ open: false, title: '', message: '', onConfirm: null });
+
+        // Static Configs
+        const categories = ['美食', '景點', '購物', '交通', '住宿'];
+        const categoryConfig = {
+          '美食': { icon: 'fa-solid fa-utensils', badge: 'bg-orange-50 text-orange-600', dot: '#F97316' },
+          '景點': { icon: 'fa-solid fa-camera', badge: 'bg-teal-50 text-teal-700', dot: '#0F766E' },
+          '購物': { icon: 'fa-solid fa-bag-shopping', badge: 'bg-pink-50 text-pink-600', dot: '#EC4899' },
+          '交通': { icon: 'fa-solid fa-train-subway', badge: 'bg-sky-50 text-sky-600', dot: '#0284C7' },
+          '住宿': { icon: 'fa-solid fa-bed', badge: 'bg-indigo-50 text-indigo-600', dot: '#4F46E5' }
+        };
+
+        // Toast Helper
+        const showToast = (message, icon = 'fa-solid fa-circle-check') => {
+          toast.value = { show: true, message, icon };
+          if (toastTimer) clearTimeout(toastTimer);
+          toastTimer = setTimeout(() => { toast.value.show = false; }, 2400);
+        };
+
+        // Custom Confirm Helper
+        const openConfirm = (title, message, onConfirm) => {
+          confirmModal.value = { open: true, title, message, onConfirm };
+        };
+        const executeConfirm = () => {
+          if (typeof confirmModal.value.onConfirm === 'function') {
+            confirmModal.value.onConfirm();
+          }
+          confirmModal.value.open = false;
+        };
+
+        // ==========================================
+        // FIREBASE FIRESTORE PATHS & SYNC ENGINE
+        // ==========================================
+        const sanitizeRoomId = (raw) => {
+          const cleaned = String(raw || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
+          return cleaned || 'bangkok-2026';
+        };
+
+        const getMetaDocRef = (roomId) => doc(db, 'artifacts', appId, 'public', 'data', 'trip_meta', roomId);
+        const getItineraryColRef = (roomId) => collection(db, 'artifacts', appId, 'public', 'data', `itinerary_${roomId}`);
+        const getExpensesColRef = (roomId) => collection(db, 'artifacts', appId, 'public', 'data', `expenses_${roomId}`);
+
+        const detachListeners = () => {
+          if (unsubMeta) { unsubMeta(); unsubMeta = null; }
+          if (unsubItinerary) { unsubItinerary(); unsubItinerary = null; }
+          if (unsubExpenses) { unsubExpenses(); unsubExpenses = null; }
+        };
+
+        // Seed default 7-day Bangkok NYE itinerary into Firestore if room is brand new
+        const seedRoomDefaultData = async (roomId) => {
+          if (!currentUser.value || !db) return;
+          const def = getDefaultData();
+
+          await setDoc(getMetaDocRef(roomId), {
+            days: def.days,
+            exchangeRate: def.exchangeRate,
+            companions: def.companions,
+            initialized: true,
+            updatedAt: Date.now()
+          });
+
+          const itineraryPromises = def.itinerary.map((item) =>
+            setDoc(doc(db, 'artifacts', appId, 'public', 'data', `itinerary_${roomId}`, item.id), item)
+          );
+          const expensePromises = def.expenses.map((exp, idx) =>
+            setDoc(doc(db, 'artifacts', appId, 'public', 'data', `expenses_${roomId}`, exp.id), {
+              ...exp,
+              createdAt: Date.now() - idx * 1000
+            })
+          );
+
+          await Promise.all([...itineraryPromises, ...expensePromises]);
+        };
+
+        // Subscribe to real-time Firestore updates for the active room
+        const subscribeToRoom = async (roomId) => {
+          if (!currentUser.value || !db) return;
+          detachListeners();
+          syncStatus.value = 'connecting';
+          syncErrorMsg.value = '';
+
+          try {
+            const metaRef = getMetaDocRef(roomId);
+            const metaSnap = await getDoc(metaRef);
+            if (!metaSnap.exists()) {
+              await seedRoomDefaultData(roomId);
+            }
+
+            // 1. Real-time Meta Listener (days, exchangeRate, companions)
+            unsubMeta = onSnapshot(
+              metaRef,
+              (snap) => {
+                if (snap.exists()) {
+                  const data = snap.data();
+                  days.value = Array.isArray(data.days) && data.days.length ? data.days : [1, 2, 3, 4, 5, 6, 7];
+                  exchangeRate.value = Number(data.exchangeRate) || 0.95;
+                  companions.value = Array.isArray(data.companions) && data.companions.length ? data.companions : ['憲', '昱'];
+                }
+                syncStatus.value = 'connected';
+              },
+              (err) => {
+                console.error('Meta snapshot error:', err);
+                syncStatus.value = 'error';
+                syncErrorMsg.value = '讀取行程設定失敗：' + err.message;
+              }
+            );
+
+            // 2. Real-time Itinerary Listener
+            unsubItinerary = onSnapshot(
+              getItineraryColRef(roomId),
+              (snapshot) => {
+                const items = [];
+                snapshot.forEach((docSnap) => {
+                  items.push({ id: docSnap.id, ...docSnap.data() });
+                });
+                itinerary.value = items;
+                syncStatus.value = 'connected';
+              },
+              (err) => {
+                console.error('Itinerary snapshot error:', err);
+                syncStatus.value = 'error';
+                syncErrorMsg.value = '讀取行程資料失敗：' + err.message;
+              }
+            );
+
+            // 3. Real-time Expenses Listener (sorted in JS memory)
+            unsubExpenses = onSnapshot(
+              getExpensesColRef(roomId),
+              (snapshot) => {
+                const list = [];
+                snapshot.forEach((docSnap) => {
+                  list.push({ id: docSnap.id, ...docSnap.data() });
+                });
+                list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+                expenses.value = list;
+                syncStatus.value = 'connected';
+              },
+              (err) => {
+                console.error('Expenses snapshot error:', err);
+                syncStatus.value = 'error';
+                syncErrorMsg.value = '讀取分帳資料失敗：' + err.message;
+              }
+            );
+          } catch (err) {
+            console.error('subscribeToRoom error:', err);
+            syncStatus.value = 'error';
+            syncErrorMsg.value = '同步初始化錯誤：' + err.message;
+          }
+        };
+
+        // Authenticate FIRST before any Firestore queries (Mandatory Rule 3)
+        const initFirebaseAndSync = async () => {
+          if (firebaseInitError || !auth || !db) {
+            syncStatus.value = 'error';
+            syncErrorMsg.value = firebaseInitError || 'Firebase 未正確初始化';
+            // Load default data in memory so UI remains previewable
+            const def = getDefaultData();
+            days.value = def.days;
+            exchangeRate.value = def.exchangeRate;
+            companions.value = def.companions;
+            itinerary.value = def.itinerary;
+            expenses.value = def.expenses;
+            return;
+          }
+
+          try {
+            syncStatus.value = 'connecting';
+            if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+              await signInWithCustomToken(auth, __initial_auth_token);
+            } else {
+              await signInAnonymously(auth);
+            }
+
+            unsubAuth = onAuthStateChanged(auth, (user) => {
+              currentUser.value = user;
+              if (user) {
+                subscribeToRoom(currentRoomId.value);
+              }
+            });
+          } catch (err) {
+            console.error('Firebase auth error:', err);
+            syncStatus.value = 'error';
+            syncErrorMsg.value = '登入驗證失敗：' + err.message;
+          }
+        };
+
+        const switchRoom = async () => {
+          const target = sanitizeRoomId(roomInput.value);
+          roomInput.value = target;
+          if (target === currentRoomId.value) {
+            showToast(`目前已在房間 ${target}`);
+            return;
+          }
+          currentRoomId.value = target;
+          selectedDay.value = 1;
+          if (currentUser.value && db) {
+            await subscribeToRoom(target);
+            showToast(`已切換至協作房間：${target}`, 'fa-solid fa-cloud');
+          }
+        };
+
+        const copyRoomCode = () => {
+          const textArea = document.createElement('textarea');
+          textArea.value = currentRoomId.value;
+          textArea.style.position = 'fixed';
+          textArea.style.opacity = '0';
+          document.body.appendChild(textArea);
+          textArea.select();
+          try {
+            document.execCommand('copy');
+            showToast(`已複製房號：${currentRoomId.value}`);
+          } catch (e) {
+            showToast('複製失敗，請手動選取房號', 'fa-solid fa-circle-exclamation');
+          }
+          document.body.removeChild(textArea);
+        };
+
+        const copyShareLink = () => {
+          const url = new URL(window.location.href);
+          url.searchParams.set('room', currentRoomId.value);
+          const shareUrl = url.toString();
+          const textArea = document.createElement('textarea');
+          textArea.value = shareUrl;
+          textArea.style.position = 'fixed';
+          textArea.style.opacity = '0';
+          document.body.appendChild(textArea);
+          textArea.select();
+          try {
+            document.execCommand('copy');
+            showToast('已複製共同編輯連結，直接傳給朋友即可！', 'fa-solid fa-link');
+          } catch (e) {
+            showToast('複製連結失敗，請手動複製網址', 'fa-solid fa-circle-exclamation');
+          }
+          document.body.removeChild(textArea);
+        };
+
+        const saveExchangeRate = async () => {
+          const rate = Number(exchangeRate.value) || 0.95;
+          exchangeRate.value = rate;
+          if (!currentUser.value || !db) return;
+          try {
+            await setDoc(getMetaDocRef(currentRoomId.value), {
+              exchangeRate: rate,
+              updatedAt: Date.now()
+            }, { merge: true });
+            showToast(`匯率已同步更新為 ${rate}`);
+          } catch (err) {
+            console.error('Update exchangeRate error:', err);
+          }
+        };
+
+        const resetDemoData = async () => {
+          if (!currentUser.value || !db) {
+            showToast('尚未連線至雲端資料庫', 'fa-solid fa-circle-exclamation');
+            return;
+          }
+          try {
+            const roomId = currentRoomId.value;
+            const [itSnap, expSnap] = await Promise.all([
+              getDocs(getItineraryColRef(roomId)),
+              getDocs(getExpensesColRef(roomId))
+            ]);
+            const delPromises = [];
+            itSnap.forEach(d => delPromises.push(deleteDoc(d.ref)));
+            expSnap.forEach(d => delPromises.push(deleteDoc(d.ref)));
+            await Promise.all(delPromises);
+            await seedRoomDefaultData(roomId);
+            selectedDay.value = 1;
+            showToast('已重設並同步預設曼谷行程');
+            if (activeTab.value === 'map') {
+              nextTick(() => renderMapMarkers(true));
+            }
+          } catch (err) {
+            console.error('Reset error:', err);
+            showToast('重設失敗：' + err.message, 'fa-solid fa-circle-exclamation');
+          }
+        };
+
+        // ==========================================
+        // DISTANCE CALCULATION (Haversine Formula)
+        // ==========================================
+        const calcDistanceMeters = (lat1, lng1, lat2, lng2) => {
+          const R = 6371000;
+          const toRad = (deg) => deg * Math.PI / 180;
+          const dLat = toRad(lat2 - lat1);
+          const dLng = toRad(lng2 - lng1);
+          const a = Math.sin(dLat / 2) ** 2 +
+                    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+          return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        };
+
+        const getDistanceText = (item) => {
+          if (!userLocation.value.lat || !userLocation.value.lng || !item.lat || !item.lng) return '';
+          const meters = calcDistanceMeters(userLocation.value.lat, userLocation.value.lng, item.lat, item.lng);
+          if (meters < 1000) return `${Math.round(meters)} m`;
+          if (meters < 100000) return `${(meters / 1000).toFixed(1)} km`;
+          return `${Math.round(meters / 1000)} km`;
+        };
+
+        // ==========================================
+        // ITINERARY COMPUTED & METHODS
+        // ==========================================
+        const currentDayItems = computed(() => {
+          return itinerary.value
+            .filter(item => item.day === selectedDay.value)
+            .sort((a, b) => a.time.localeCompare(b.time));
+        });
+
+        const getDayCount = (day) => itinerary.value.filter(i => i.day === day).length;
+
+        const addDay = async () => {
+          const nextDay = days.value.length > 0 ? Math.max(...days.value) + 1 : 1;
+          const updatedDays = [...days.value, nextDay];
+          days.value = updatedDays;
+          selectedDay.value = nextDay;
+          if (currentUser.value && db) {
+            try {
+              await updateDoc(getMetaDocRef(currentRoomId.value), {
+                days: updatedDays,
+                updatedAt: Date.now()
+              });
+            } catch (err) {
+              console.error('Add day sync error:', err);
+            }
+          }
+          showToast(`已新增並同步 Day ${nextDay}`);
+        };
+
+        const openItineraryModal = (item = null) => {
+          if (item) {
+            itineraryModal.value = { open: true, isEdit: true, editId: item.id };
+            itineraryForm.value = { ...item };
+          } else {
+            itineraryModal.value = { open: true, isEdit: false, editId: null };
+            itineraryForm.value = {
+              day: selectedDay.value,
+              time: '10:00',
+              category: '景點',
+              title: '',
+              note: '',
+              lat: null,
+              lng: null
+            };
+          }
+        };
+
+        const applyPresetSpot = (spot) => {
+          itineraryForm.value.title = spot.title;
+          itineraryForm.value.category = spot.category;
+          itineraryForm.value.lat = spot.lat;
+          itineraryForm.value.lng = spot.lng;
+          showToast(`已帶入「${spot.short}」座標`);
+        };
+
+        // Auto-Geocode via OpenStreetMap Nominatim API with Fallback
+        const geocodeBangkokPlace = async (placeName) => {
+          try {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 4500);
+            const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(placeName + ' Bangkok Thailand')}&limit=1`;
+            const res = await fetch(url, {
+              signal: controller.signal,
+              headers: { 'Accept-Language': 'zh-TW,en' }
+            });
+            clearTimeout(timer);
+            if (res.ok) {
+              const data = await res.json();
+              if (Array.isArray(data) && data.length > 0) {
+                return {
+                  lat: parseFloat(data[0].lat),
+                  lng: parseFloat(data[0].lon),
+                  exact: true
+                };
+              }
+            }
+          } catch (e) {
+            console.warn('Nominatim geocode fallback used:', e);
+          }
+          // Fallback to Bangkok Siam center with slight offset so pin is visible
+          const jitter = () => (Math.random() - 0.5) * 0.012;
+          return {
+            lat: Number((13.7466 + jitter()).toFixed(5)),
+            lng: Number((100.5347 + jitter()).toFixed(5)),
+            exact: false
+          };
+        };
+
+        const saveItinerary = async () => {
+          let lat = itineraryForm.value.lat ? Number(itineraryForm.value.lat) : null;
+          let lng = itineraryForm.value.lng ? Number(itineraryForm.value.lng) : null;
+
+          if (!lat || !lng) {
+            isGeocoding.value = true;
+            const geo = await geocodeBangkokPlace(itineraryForm.value.title);
+            lat = geo.lat;
+            lng = geo.lng;
+            isGeocoding.value = false;
+            if (!geo.exact) {
+              showToast('已使用曼谷市中心備援座標釘選', 'fa-solid fa-map-pin');
+            }
+          }
+
+          const payload = {
+            ...itineraryForm.value,
+            lat,
+            lng
+          };
+
+          if (itineraryModal.value.isEdit) {
+            const editId = itineraryModal.value.editId;
+            const docPayload = { ...payload, id: editId };
+            if (currentUser.value && db) {
+              try {
+                await setDoc(doc(db, 'artifacts', appId, 'public', 'data', `itinerary_${currentRoomId.value}`, editId), docPayload);
+              } catch (err) {
+                console.error('Update itinerary error:', err);
+                showToast('雲端更新失敗', 'fa-solid fa-circle-exclamation');
+                return;
+              }
+            } else {
+              const idx = itinerary.value.findIndex(i => i.id === editId);
+              if (idx !== -1) itinerary.value[idx] = docPayload;
+            }
+            showToast('已更新行程並即時同步');
+          } else {
+            const newId = 'it-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6);
+            const docPayload = { ...payload, id: newId };
+            if (currentUser.value && db) {
+              try {
+                await setDoc(doc(db, 'artifacts', appId, 'public', 'data', `itinerary_${currentRoomId.value}`, newId), docPayload);
+              } catch (err) {
+                console.error('Add itinerary error:', err);
+                showToast('雲端新增失敗', 'fa-solid fa-circle-exclamation');
+                return;
+              }
+            } else {
+              itinerary.value.push(docPayload);
+            }
+            showToast('已新增行程並即時同步');
+          }
+          itineraryModal.value.open = false;
+        };
+
+        const deleteItinerary = async (id) => {
+          if (currentUser.value && db) {
+            try {
+              await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', `itinerary_${currentRoomId.value}`, id));
+            } catch (err) {
+              console.error('Delete itinerary error:', err);
+              showToast('刪除失敗', 'fa-solid fa-circle-exclamation');
+              return;
+            }
+          } else {
+            itinerary.value = itinerary.value.filter(i => i.id !== id);
+          }
+          showToast('已刪除行程並同步', 'fa-solid fa-trash');
+        };
+
+        const getGoogleMapsUrl = (item) => {
+          if (item.lat && item.lng) {
+            return `https://www.google.com/maps/dir/?api=1&destination=${item.lat},${item.lng}`;
+          }
+          return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(item.title + ' Bangkok')}`;
+        };
+
+        const viewOnMap = (item) => {
+          selectedDay.value = item.day;
+          activeTab.value = 'map';
+          nextTick(() => {
+            setTimeout(() => {
+              focusMapItem(item, true);
+            }, 220);
+          });
+        };
+
+        // ==========================================
+        // MAP & GPS LOCATION ENGINE (Leaflet 1.9.4)
+        // ==========================================
+        const mapItems = computed(() => {
+          return itinerary.value
+            .filter(i => i.day === selectedDay.value && i.lat && i.lng)
+            .sort((a, b) => a.time.localeCompare(b.time));
+        });
+
+        const applyTileLayer = (key, isAutoFallback = false) => {
+          if (!mapInstance) return;
+          const cfg = tileLayersConfig[key] || tileLayersConfig.google_en;
+          mapStyleKey.value = key;
+          tileErrorCount = 0;
+
+          if (activeTileLayer) {
+            mapInstance.removeLayer(activeTileLayer);
+          }
+
+          activeTileLayer = L.tileLayer(cfg.url, cfg.options).addTo(mapInstance);
+
+          // Automatic seamless fallback if a tile server fails
+          activeTileLayer.on('tileerror', () => {
+            tileErrorCount++;
+            if (tileErrorCount === 3) {
+              const nextIdx = tileOrder.indexOf(mapStyleKey.value) + 1;
+              if (nextIdx < tileOrder.length) {
+                applyTileLayer(tileOrder[nextIdx], true);
+              }
+            }
+          });
+
+          if (isAutoFallback) {
+            showToast(`已自動切換備援圖資：${cfg.label}`, 'fa-solid fa-layer-group');
+          }
+        };
+
+        const cycleMapStyle = () => {
+          const nextIdx = (tileOrder.indexOf(mapStyleKey.value) + 1) % tileOrder.length;
+          const nextKey = tileOrder[nextIdx];
+          applyTileLayer(nextKey, false);
+          showToast(`地圖風格：${tileLayersConfig[nextKey].label}`, 'fa-solid fa-layer-group');
+        };
+
+        const buildPopupHtml = (item, index) => {
+          const dist = getDistanceText(item);
+          const distBadge = dist
+            ? `<div style="margin-top:4px;font-size:11px;color:#2563EB;font-weight:600;"><i class="fa-solid fa-person-walking"></i> 距離目前位置約 ${dist}</div>`
+            : '';
+          const noteHtml = item.note
+            ? `<div style="margin-top:4px;font-size:11px;color:#64748B;line-height:1.4;">${item.note}</div>`
+            : '';
+
+          return `
+            <div style="font-family:'Inter','Noto Sans TC',sans-serif;">
+              <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;">
+                <span style="display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:9999px;background:#0F766E;color:#fff;font-size:11px;font-weight:700;">${index + 1}</span>
+                <span style="font-size:11px;font-weight:700;color:#0F766E;">${item.time}</span>
+                <span style="font-size:10px;font-weight:600;color:#64748B;background:#F1F5F9;padding:2px 6px;border-radius:6px;">${item.category}</span>
+              </div>
+              <div style="font-size:13px;font-weight:700;color:#0F172A;line-height:1.3;">${item.title}</div>
+              ${noteHtml}
+              ${distBadge}
+              <a href="${getGoogleMapsUrl(item)}" target="_blank" rel="noopener noreferrer"
+                 style="display:inline-flex;align-items:center;gap:5px;margin-top:8px;padding:6px 10px;border-radius:10px;background:#0F766E;color:#ffffff;font-size:11px;font-weight:600;text-decoration:none;">
+                <i class="fa-solid fa-diamond-turn-right"></i> Google Maps 導航
+              </a>
+            </div>
+          `;
+        };
+
+        const renderMapMarkers = (autoFit = false) => {
+          if (!mapInstance || !markersLayer || !polylinesLayer) return;
+
+          markersLayer.clearLayers();
+          polylinesLayer.clearLayers();
+          markerMap.clear();
+
+          const items = mapItems.value;
+          const latLngs = [];
+
+          items.forEach((item, index) => {
+            const lat = Number(item.lat);
+            const lng = Number(item.lng);
+            if (isNaN(lat) || isNaN(lng)) return;
+
+            latLngs.push([lat, lng]);
+            const isSelected = selectedMapItemId.value === item.id;
+            const pinColor = categoryConfig[item.category]?.dot || '#0F766E';
+
+            const icon = L.divIcon({
+              className: 'custom-pin-wrapper',
+              html: `<div class="custom-map-pin ${isSelected ? 'active-pin' : ''}" style="background-color:${pinColor};"><span>${index + 1}</span></div>`,
+              iconSize: [34, 34],
+              iconAnchor: [17, 34],
+              popupAnchor: [0, -34]
+            });
+
+            const marker = L.marker([lat, lng], {
+              icon,
+              zIndexOffset: isSelected ? 600 : 100 + index
+            })
+              .bindPopup(buildPopupHtml(item, index))
+              .addTo(markersLayer);
+
+            marker.on('click', () => {
+              selectedMapItemId.value = item.id;
+              scrollCarouselToItem(item.id);
+            });
+
+            markerMap.set(item.id, marker);
+          });
+
+          // Draw dashed route line connecting the day's itinerary spots
+          if (latLngs.length > 1) {
+            L.polyline(latLngs, {
+              color: '#0F766E',
+              weight: 3,
+              opacity: 0.75,
+              dashArray: '6, 8'
+            }).addTo(polylinesLayer);
+          }
+
+          if (autoFit) {
+            fitDayBounds();
+          }
+        };
+
+        const initMap = () => {
+          if (mapInstance) return;
+          const container = document.getElementById('bangkok-map');
+          if (!container) return;
+
+          mapInstance = L.map('bangkok-map', {
+            zoomControl: false,
+            attributionControl: false
+          }).setView([13.7466, 100.5347], 12);
+
+          // Load English map tiles by default with Esri English & fallback layers
+          applyTileLayer(mapStyleKey.value, false);
+
+          polylinesLayer = L.layerGroup().addTo(mapInstance);
+          markersLayer = L.layerGroup().addTo(mapInstance);
+          userLocationLayer = L.layerGroup().addTo(mapInstance);
+
+          renderMapMarkers(true);
+          renderUserLocationMarker();
+        };
+
+        const handleWindowResize = () => {
+          if (activeTab.value === 'map' && mapInstance) {
+            setTimeout(() => {
+              mapInstance.invalidateSize(true);
+            }, 120);
+          }
+        };
+
+        const fitDayBounds = () => {
+          if (!mapInstance) return;
+          const pts = mapItems.value.map(i => [i.lat, i.lng]);
+          // Include user location in bounds only if user is within 50km of Bangkok
+          if (userLocation.value.lat && userLocation.value.lng) {
+            const distToBkk = calcDistanceMeters(userLocation.value.lat, userLocation.value.lng, 13.7466, 100.5347);
+            if (distToBkk < 50000) {
+              pts.push([userLocation.value.lat, userLocation.value.lng]);
+            }
+          }
+          if (pts.length === 1) {
+            mapInstance.flyTo(pts[0], 15, { duration: 0.7 });
+          } else if (pts.length > 1) {
+            mapInstance.fitBounds(pts, { paddingTopLeft: [40, 110], paddingBottomRight: [40, 165], maxZoom: 15 });
+          }
+        };
+
+        const scrollCarouselToItem = (id) => {
+          if (!carouselRef.value) return;
+          const idx = mapItems.value.findIndex(i => i.id === id);
+          if (idx !== -1 && carouselRef.value.children[idx]) {
+            carouselRef.value.children[idx].scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+          }
+        };
+
+        const focusMapItem = (item, scrollCarousel = false) => {
+          selectedMapItemId.value = item.id;
+          renderMapMarkers(false);
+          if (mapInstance && item.lat && item.lng) {
+            mapInstance.flyTo([item.lat, item.lng], 15, { duration: 0.75 });
+            const marker = markerMap.get(item.id);
+            if (marker) {
+              setTimeout(() => marker.openPopup(), 300);
+            }
+          }
+          if (scrollCarousel) {
+            scrollCarouselToItem(item.id);
+          }
+        };
+
+        // Render iOS Pulsing Blue GPS Dot + Accuracy Circle
+        const renderUserLocationMarker = () => {
+          if (!mapInstance || !userLocationLayer) return;
+          userLocationLayer.clearLayers();
+          if (!userLocation.value.lat || !userLocation.value.lng) return;
+
+          const { lat, lng, accuracy } = userLocation.value;
+
+          // Translucent Accuracy Halo
+          L.circle([lat, lng], {
+            radius: Math.min(accuracy || 60, 400),
+            color: '#3B82F6',
+            weight: 1,
+            fillColor: '#3B82F6',
+            fillOpacity: 0.14
+          }).addTo(userLocationLayer);
+
+          // Pulsing Blue Dot
+          const gpsIcon = L.divIcon({
+            className: 'user-gps-div-icon',
+            html: `<div class="user-gps-marker"><div class="user-gps-pulse"></div><div class="user-gps-dot"></div></div>`,
+            iconSize: [22, 22],
+            iconAnchor: [11, 11]
+          });
+
+          L.marker([lat, lng], { icon: gpsIcon, zIndexOffset: 1000 })
+            .bindPopup(`<div style="font-size:12px;font-weight:700;color:#1E40AF;">${userLocation.value.isSimulated ? '模擬定位：曼谷 Siam 商圈' : '你目前的位置'}</div>`)
+            .addTo(userLocationLayer);
+        };
+
+        const handleGeoSuccess = (pos, flyToUser = false) => {
+          gpsLoading.value = false;
+          const lat = pos.coords.latitude;
+          const lng = pos.coords.longitude;
+          userLocation.value = {
+            lat,
+            lng,
+            accuracy: pos.coords.accuracy || 50,
+            isSimulated: false
+          };
+
+          const distToBkk = calcDistanceMeters(lat, lng, 13.7466, 100.5347);
+          if (distToBkk > 80000) {
+            gpsNotice.value = {
+              show: true,
+              text: '偵測到你目前不在曼谷，可切換模擬定位體驗距離計算'
+            };
+          } else {
+            gpsNotice.value = { show: false, text: '' };
+          }
+
+          renderUserLocationMarker();
+          renderMapMarkers(false);
+          if (flyToUser && mapInstance) {
+            mapInstance.flyTo([lat, lng], 15, { duration: 0.8 });
+          }
+        };
+
+        const requestRealLocation = (flyToUser = true) => {
+          if (!navigator.geolocation) {
+            gpsNotice.value = { show: true, text: '瀏覽器不支援 GPS 定位，請使用模擬曼谷定位' };
+            return;
+          }
+          gpsLoading.value = true;
+          navigator.geolocation.getCurrentPosition(
+            (pos) => {
+              handleGeoSuccess(pos, flyToUser);
+              // Start continuous watch
+              if (geoWatchId !== null) navigator.geolocation.clearWatch(geoWatchId);
+              geoWatchId = navigator.geolocation.watchPosition(
+                (p) => { if (!userLocation.value.isSimulated) handleGeoSuccess(p, false); },
+                () => {},
+                { enableHighAccuracy: true, maximumAge: 10000 }
+              );
+            },
+            () => {
+              gpsLoading.value = false;
+              gpsNotice.value = {
+                show: true,
+                text: '預覽環境未授權定位，可點擊右側體驗模擬曼谷定位'
+              };
+            },
+            { enableHighAccuracy: true, timeout: 6000 }
+          );
+        };
+
+        const simulateBangkokLocation = () => {
+          if (geoWatchId !== null && navigator.geolocation) {
+            navigator.geolocation.clearWatch(geoWatchId);
+            geoWatchId = null;
+          }
+          userLocation.value = {
+            lat: 13.7466,
+            lng: 100.5347,
+            accuracy: 65,
+            isSimulated: true
+          };
+          gpsNotice.value = {
+            show: true,
+            text: '目前為模擬定位：曼谷 Siam 商圈 (藍點已顯示)'
+          };
+          renderUserLocationMarker();
+          renderMapMarkers(false);
+          if (mapInstance) {
+            mapInstance.flyTo([13.7466, 100.5347], 14, { duration: 0.8 });
+          }
+          showToast('已開啟模擬曼谷定位 (Siam)');
+        };
+
+        const locateUserOnMap = () => {
+          if (userLocation.value.lat && userLocation.value.lng && mapInstance) {
+            mapInstance.flyTo([userLocation.value.lat, userLocation.value.lng], 15, { duration: 0.8 });
+            showToast(userLocation.value.isSimulated ? '已移動至模擬定位 (Siam)' : '已移動至你目前的位置');
+          } else {
+            requestRealLocation(true);
+          }
+        };
+
+        // Watch Tab Switching: CRITICAL fix for blank Leaflet map
+        watch(activeTab, (newTab) => {
+          if (newTab === 'map') {
+            nextTick(() => {
+              initMap();
+              setTimeout(() => {
+                if (mapInstance) {
+                  mapInstance.invalidateSize(true);
+                  renderMapMarkers(true);
+                  renderUserLocationMarker();
+                }
+              }, 150);
+            });
+          }
+        });
+
+        // Watch Day Change or Itinerary Edits -> Auto Re-pin Map
+        watch([selectedDay, itinerary], () => {
+          selectedMapItemId.value = null;
+          if (activeTab.value === 'map' && mapInstance) {
+            nextTick(() => {
+              renderMapMarkers(true);
+            });
+          }
+        }, { deep: true });
+
+        // ==========================================
+        // SPLIT BILL SYSTEM & DEBT SIMPLIFICATION
+        // ==========================================
+        const formatNum = (val) => {
+          if (isNaN(val) || !isFinite(val)) return '0';
+          return Math.round(val).toLocaleString('en-US');
+        };
+
+        const totalSpentTHB = computed(() => {
+          const rate = exchangeRate.value || 0.95;
+          return expenses.value.reduce((sum, exp) => {
+            const thb = exp.currency === 'THB' ? Number(exp.amount) : Number(exp.amount) / rate;
+            return sum + (isNaN(thb) ? 0 : thb);
+          }, 0);
+        });
+
+        const averagePerPersonTHB = computed(() => {
+          if (!companions.value.length) return 0;
+          return totalSpentTHB.value / companions.value.length;
+        });
+
+        const settlements = computed(() => {
+          const rate = exchangeRate.value || 0.95;
+          const balances = {};
+          companions.value.forEach(p => { balances[p] = 0; });
+
+          expenses.value.forEach(exp => {
+            if (!exp.splitAmong || exp.splitAmong.length === 0) return;
+            const amountTHB = exp.currency === 'THB' ? Number(exp.amount) : Number(exp.amount) / rate;
+            if (isNaN(amountTHB) || amountTHB <= 0) return;
+
+            if (balances[exp.payer] === undefined) balances[exp.payer] = 0;
+            balances[exp.payer] += amountTHB;
+
+            const share = amountTHB / exp.splitAmong.length;
+            exp.splitAmong.forEach(person => {
+              if (balances[person] === undefined) balances[person] = 0;
+              balances[person] -= share;
+            });
+          });
+
+          const debtors = [];
+          const creditors = [];
+
+          Object.entries(balances).forEach(([person, bal]) => {
+            if (bal < -0.5) debtors.push({ person, amount: -bal });
+            else if (bal > 0.5) creditors.push({ person, amount: bal });
+          });
+
+          debtors.sort((a, b) => b.amount - a.amount);
+          creditors.sort((a, b) => b.amount - a.amount);
+
+          const result = [];
+          let i = 0;
+          let j = 0;
+          while (i < debtors.length && j < creditors.length) {
+            const pay = Math.min(debtors[i].amount, creditors[j].amount);
+            if (pay > 0.5) {
+              result.push({
+                from: debtors[i].person,
+                to: creditors[j].person,
+                amountTHB: pay
+              });
+            }
+            debtors[i].amount -= pay;
+            creditors[j].amount -= pay;
+            if (debtors[i].amount < 0.5) i++;
+            if (creditors[j].amount < 0.5) j++;
+          }
+          return result;
+        });
+
+        const addCompanion = async () => {
+          const name = newCompanionName.value.trim();
+          if (!name) return;
+          if (companions.value.includes(name)) {
+            showToast('此旅伴已在名單中', 'fa-solid fa-circle-info');
+            return;
+          }
+          const updated = [...companions.value, name];
+          companions.value = updated;
+          newCompanionName.value = '';
+          if (currentUser.value && db) {
+            try {
+              await updateDoc(getMetaDocRef(currentRoomId.value), {
+                companions: updated,
+                updatedAt: Date.now()
+              });
+            } catch (err) {
+              console.error('Add companion error:', err);
+            }
+          }
+          showToast(`已新增並同步旅伴：${name}`);
+        };
+
+        const removeCompanion = async (person) => {
+          const used = expenses.value.some(e => e.payer === person || e.splitAmong.includes(person));
+          if (used) {
+            showToast(`${person} 仍有消費紀錄，請先刪除相關明細`, 'fa-solid fa-circle-exclamation');
+            return;
+          }
+          if (companions.value.length <= 1) {
+            showToast('至少需保留一位旅伴', 'fa-solid fa-circle-exclamation');
+            return;
+          }
+          const updated = companions.value.filter(p => p !== person);
+          companions.value = updated;
+          if (currentUser.value && db) {
+            try {
+              await updateDoc(getMetaDocRef(currentRoomId.value), {
+                companions: updated,
+                updatedAt: Date.now()
+              });
+            } catch (err) {
+              console.error('Remove companion error:', err);
+            }
+          }
+          showToast(`已移除旅伴：${person}`);
+        };
+
+        const openExpenseModal = (exp = null) => {
+          if (exp) {
+            expenseModal.value = { open: true, isEdit: true, editId: exp.id };
+            expenseForm.value = {
+              title: exp.title,
+              amount: exp.amount,
+              currency: exp.currency || 'THB',
+              payer: exp.payer,
+              splitAmong: [...(exp.splitAmong || [])]
+            };
+          } else {
+            expenseModal.value = { open: true, isEdit: false, editId: null };
+            expenseForm.value = {
+              title: '',
+              amount: null,
+              currency: 'THB',
+              payer: companions.value[0] || '',
+              splitAmong: [...companions.value]
+            };
+          }
+        };
+
+        const toggleSplitPerson = (person) => {
+          const idx = expenseForm.value.splitAmong.indexOf(person);
+          if (idx === -1) {
+            expenseForm.value.splitAmong.push(person);
+          } else {
+            expenseForm.value.splitAmong.splice(idx, 1);
+          }
+        };
+
+        const toggleAllSplit = () => {
+          if (expenseForm.value.splitAmong.length === companions.value.length) {
+            expenseForm.value.splitAmong = [];
+          } else {
+            expenseForm.value.splitAmong = [...companions.value];
+          }
+        };
+
+        const saveExpense = async () => {
+          if (!expenseForm.value.payer) {
+            showToast('請選擇付款人', 'fa-solid fa-circle-exclamation');
+            return;
+          }
+          if (expenseForm.value.splitAmong.length === 0) {
+            showToast('請至少勾選一位分攤人員', 'fa-solid fa-circle-exclamation');
+            return;
+          }
+
+          const payload = {
+            title: expenseForm.value.title,
+            amount: Number(expenseForm.value.amount),
+            currency: expenseForm.value.currency,
+            payer: expenseForm.value.payer,
+            splitAmong: [...expenseForm.value.splitAmong]
+          };
+
+          if (expenseModal.value.isEdit) {
+            const editId = expenseModal.value.editId;
+            const existing = expenses.value.find(e => e.id === editId);
+            const docPayload = { ...payload, id: editId, createdAt: existing?.createdAt || Date.now() };
+            if (currentUser.value && db) {
+              try {
+                await setDoc(doc(db, 'artifacts', appId, 'public', 'data', `expenses_${currentRoomId.value}`, editId), docPayload);
+              } catch (err) {
+                console.error('Update expense error:', err);
+                showToast('雲端更新消費失敗', 'fa-solid fa-circle-exclamation');
+                return;
+              }
+            } else {
+              const idx = expenses.value.findIndex(e => e.id === editId);
+              if (idx !== -1) expenses.value[idx] = docPayload;
+            }
+            showToast('已更新消費並即時同步');
+          } else {
+            const newId = 'exp-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6);
+            const docPayload = { ...payload, id: newId, createdAt: Date.now() };
+            if (currentUser.value && db) {
+              try {
+                await setDoc(doc(db, 'artifacts', appId, 'public', 'data', `expenses_${currentRoomId.value}`, newId), docPayload);
+              } catch (err) {
+                console.error('Add expense error:', err);
+                showToast('雲端新增消費失敗', 'fa-solid fa-circle-exclamation');
+                return;
+              }
+            } else {
+              expenses.value.unshift(docPayload);
+            }
+            showToast('已新增消費並即時同步');
+          }
+          expenseModal.value.open = false;
+        };
+
+        const deleteExpense = async (id) => {
+          if (currentUser.value && db) {
+            try {
+              await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', `expenses_${currentRoomId.value}`, id));
+            } catch (err) {
+              console.error('Delete expense error:', err);
+              showToast('刪除失敗', 'fa-solid fa-circle-exclamation');
+              return;
+            }
+          } else {
+            expenses.value = expenses.value.filter(e => e.id !== id);
+          }
+          showToast('已刪除消費並同步', 'fa-solid fa-trash');
+        };
+
+        onMounted(() => {
+          initFirebaseAndSync();
+          window.addEventListener('resize', handleWindowResize);
+        });
+
+        onUnmounted(() => {
+          detachListeners();
+          if (unsubAuth) unsubAuth();
+          window.removeEventListener('resize', handleWindowResize);
+          if (geoWatchId !== null && navigator.geolocation) {
+            navigator.geolocation.clearWatch(geoWatchId);
+          }
+        });
+
+        return {
+          activeTab,
+          days,
+          dayDates,
+          selectedDay,
+          itinerary,
+          currentDayItems,
+          companions,
+          expenses,
+          exchangeRate,
+          newCompanionName,
+          syncStatus,
+          syncStatusText,
+          syncErrorMsg,
+          currentRoomId,
+          roomInput,
+          currentUserId,
+          syncModal,
+          switchRoom,
+          copyRoomCode,
+          copyShareLink,
+          saveExchangeRate,
+          categories,
+          categoryConfig,
+          bangkokPresets,
+          mapItems,
+          selectedMapItemId,
+          carouselRef,
+          gpsLoading,
+          isGeocoding,
+          currentMapStyleLabel,
+          currentMapStyleShort,
+          userLocation,
+          gpsNotice,
+          toast,
+          itineraryModal,
+          itineraryForm,
+          expenseModal,
+          expenseForm,
+          confirmModal,
+          totalSpentTHB,
+          averagePerPersonTHB,
+          settlements,
+          getDayCount,
+          addDay,
+          openItineraryModal,
+          applyPresetSpot,
+          saveItinerary,
+          deleteItinerary,
+          getGoogleMapsUrl,
+          viewOnMap,
+          focusMapItem,
+          fitDayBounds,
+          cycleMapStyle,
+          locateUserOnMap,
+          requestRealLocation,
+          simulateBangkokLocation,
+          getDistanceText,
+          formatNum,
+          addCompanion,
+          removeCompanion,
+          openExpenseModal,
+          toggleSplitPerson,
+          toggleAllSplit,
+          saveExpense,
+          deleteExpense,
+          openConfirm,
+          executeConfirm,
+          resetDemoData
+        };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>
