@@ -248,25 +248,34 @@
     <!-- TAB 1: DAILY ITINERARY (每日行程表)          -->
     <!-- ========================================== -->
     <main v-show="activeTab === 'itinerary'" class="flex-1 flex flex-col overflow-hidden relative">
-      <!-- Day Selector Pills -->
+      <!-- Day Selector Pills (With Safe Delete Day Button) -->
       <div class="shrink-0 px-4 py-3 bg-[#F6F7F9]/95 backdrop-blur-sm z-20 flex items-center gap-2 overflow-x-auto no-scrollbar">
-        <button
-          v-for="day in days"
+        <div
+          v-for="day in sortedDays"
           :key="day"
           @click="selectedDay = day"
           :class="selectedDay === day
-            ? 'bg-brand-700 text-white shadow-md shadow-brand-700/25'
-            : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200/70'"
-          class="shrink-0 px-4 py-2 rounded-full text-xs font-semibold transition-all active:scale-95 flex items-center gap-1.5"
+            ? 'bg-brand-700 text-white shadow-md shadow-brand-700/25 pr-2'
+            : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200/70 pr-3.5'"
+          class="shrink-0 pl-3.5 py-2 rounded-full text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5"
         >
           <span>Day {{ day }}</span>
-          <span v-if="dayDates[day]" :class="selectedDay === day ? 'text-teal-100' : 'text-slate-400'" class="text-[10px] font-medium">
-            {{ dayDates[day] }}
+          <span :class="selectedDay === day ? 'text-teal-100' : 'text-slate-400'" class="text-[10px] font-medium">
+            {{ getDayDateLabel(day) }}
           </span>
           <span :class="selectedDay === day ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'" class="text-[10px] px-1.5 py-0.5 rounded-full">
             {{ getDayCount(day) }}
           </span>
-        </button>
+          <!-- Delete Selected Day Button (Only shown on active day & when > 1 day remains) -->
+          <button
+            v-if="selectedDay === day && days.length > 1"
+            @click.stop="confirmDeleteDay(day)"
+            title="刪除這一天"
+            class="ml-0.5 w-5 h-5 rounded-full bg-white/20 hover:bg-rose-500 text-white flex items-center justify-center transition active:scale-90"
+          >
+            <i class="fa-solid fa-xmark text-[10px]"></i>
+          </button>
+        </div>
 
         <!-- Add Day Button -->
         <button @click="addDay" class="shrink-0 px-3.5 py-2 rounded-full bg-white border border-dashed border-brand-600/50 text-brand-700 hover:bg-brand-50 text-xs font-semibold transition active:scale-95 flex items-center gap-1">
@@ -278,15 +287,25 @@
       <!-- Timeline List -->
       <div class="flex-1 overflow-y-auto px-4 pb-28 pt-1 no-scrollbar">
         <!-- Empty State -->
-        <div v-if="currentDayItems.length === 0" class="mt-12 flex flex-col items-center justify-center text-center px-6">
+        <div v-if="currentDayItems.length === 0" class="mt-10 flex flex-col items-center justify-center text-center px-6">
           <div class="w-16 h-16 rounded-3xl bg-brand-50 text-brand-600 flex items-center justify-center mb-3">
             <i class="fa-regular fa-calendar-plus text-2xl"></i>
           </div>
-          <h3 class="text-sm font-bold text-slate-700">Day {{ selectedDay }} 還沒有安排行程</h3>
-          <p class="text-xs text-slate-400 mt-1 mb-4">點擊右下角的「+」按鈕，新增景點後會自動釘選在地圖上！</p>
-          <button @click="openItineraryModal()" class="px-5 py-2.5 rounded-xl bg-brand-700 text-white text-xs font-semibold shadow-sm active:scale-95 transition">
-            + 新增第一筆行程
-          </button>
+          <h3 class="text-sm font-bold text-slate-700">Day {{ selectedDay }} ({{ getDayDateLabel(selectedDay) }}) 還沒有行程</h3>
+          <p class="text-xs text-slate-400 mt-1 mb-4">點擊下方按鈕新增景點，若是不小心多按的天數也可以直接刪除喔！</p>
+          <div class="flex items-center gap-2.5">
+            <button @click="openItineraryModal()" class="px-4 py-2.5 rounded-xl bg-brand-700 text-white text-xs font-semibold shadow-sm active:scale-95 transition">
+              + 新增行程
+            </button>
+            <button
+              v-if="days.length > 1"
+              @click="confirmDeleteDay(selectedDay)"
+              class="px-4 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200/80 text-xs font-semibold active:scale-95 transition flex items-center gap-1.5"
+            >
+              <i class="fa-solid fa-trash-can text-[11px]"></i>
+              <span>刪除 Day {{ selectedDay }}</span>
+            </button>
+          </div>
         </div>
 
         <!-- Timeline Cards -->
@@ -333,6 +352,30 @@
               <h3 class="text-[15px] font-bold text-slate-800 mt-2.5 leading-snug">{{ item.title }}</h3>
               <p v-if="item.note" class="text-xs text-slate-500 mt-1 leading-relaxed">{{ item.note }}</p>
 
+              <!-- Local Weather Info Strip (Auto-Fetched via Open-Meteo) -->
+              <div class="mt-2.5">
+                <div
+                  v-if="getCardWeather(item)"
+                  :class="getCardWeather(item).bgClass"
+                  class="inline-flex items-center flex-wrap gap-x-2 gap-y-0.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-medium"
+                >
+                  <span class="flex items-center gap-1.5 font-bold" :class="getCardWeather(item).textClass">
+                    <i :class="getCardWeather(item).icon"></i>
+                    <span>{{ getCardWeather(item).tempDisplay }}</span>
+                  </span>
+                  <span class="text-slate-600 font-semibold">{{ getCardWeather(item).label }}</span>
+                  <span class="text-slate-300">|</span>
+                  <span class="text-slate-500 text-[10px]">{{ getCardWeather(item).subText }}</span>
+                  <span class="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-white/80 text-slate-500">
+                    {{ getCardWeather(item).tag }}
+                  </span>
+                </div>
+                <div v-else class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-50 border border-slate-100 text-[10px] text-slate-400">
+                  <i class="fa-solid fa-cloud-sun fa-fade text-slate-300"></i>
+                  <span>正在抓取當地氣溫...</span>
+                </div>
+              </div>
+
               <!-- Action Bar -->
               <div class="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
                 <div class="flex items-center gap-1.5 text-[11px] text-slate-400">
@@ -377,7 +420,7 @@
         <!-- Day Switcher Pills (Synced with Itinerary) -->
         <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pointer-events-auto pb-0.5">
           <button
-            v-for="day in days"
+            v-for="day in sortedDays"
             :key="'map-day-' + day"
             @click="selectedDay = day"
             :class="selectedDay === day ? 'bg-brand-700 text-white shadow-md shadow-brand-700/30' : 'bg-white/95 text-slate-700 shadow-sm border border-slate-200/60'"
@@ -385,8 +428,8 @@
           >
             <i class="fa-solid fa-location-dot text-[10px]" :class="selectedDay === day ? 'text-amber-300' : 'text-brand-600'"></i>
             <span>Day {{ day }}</span>
-            <span v-if="dayDates[day]" :class="selectedDay === day ? 'text-teal-100' : 'text-slate-400'" class="text-[10px] font-medium">
-              {{ dayDates[day].split(' ')[0] }}
+            <span :class="selectedDay === day ? 'text-teal-100' : 'text-slate-400'" class="text-[10px] font-medium">
+              {{ getDayDateLabel(day).split(' ')[0] }}
             </span>
             <span :class="selectedDay === day ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'" class="text-[10px] px-1.5 py-0.2 rounded-full">
               {{ getDayCount(day) }}
@@ -420,7 +463,7 @@
 
       <!-- Right-Side Floating Map Action Buttons -->
       <div class="absolute right-3 bottom-40 z-30 flex flex-col gap-2.5">
-        <!-- Switch Map Tile Style Button (Voyager / Esri / OSM - 100% Free, No API Key) -->
+        <!-- Switch Map Tile Style Button -->
         <button
           @click="cycleMapStyle"
           :title="'切換地圖風格：目前為 ' + currentMapStyleLabel"
@@ -625,27 +668,65 @@
         </form>
       </div>
 
-      <!-- Expense Records (消費明細) -->
+      <!-- Expense Records (消費明細 + 類別篩選與日期顯示) -->
       <div class="space-y-2.5">
         <div class="flex items-center justify-between px-1">
-          <h3 class="text-xs font-bold text-slate-700">消費明細 ({{ expenses.length }})</h3>
+          <h3 class="text-xs font-bold text-slate-700">消費明細 ({{ filteredExpenses.length }})</h3>
           <button @click="openExpenseModal()" class="text-xs font-semibold text-brand-700 flex items-center gap-1 active:scale-95 transition">
             <i class="fa-solid fa-circle-plus"></i>
             <span>記一筆</span>
           </button>
         </div>
 
-        <div v-if="expenses.length === 0" class="bg-white rounded-2xl p-8 text-center border border-slate-100">
+        <!-- Expense Category Filter Pills -->
+        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          <button
+            @click="expenseFilterCategory = '全部'"
+            :class="expenseFilterCategory === '全部' ? 'bg-slate-900 text-white shadow-sm' : 'bg-white text-slate-600 border border-slate-200/80'"
+            class="shrink-0 px-3 py-1.5 rounded-full text-[11px] font-semibold transition active:scale-95"
+          >
+            全部
+          </button>
+          <button
+            v-for="cat in expenseCategories"
+            :key="'filter-' + cat"
+            @click="expenseFilterCategory = cat"
+            :class="expenseFilterCategory === cat ? 'bg-brand-700 text-white shadow-sm' : 'bg-white text-slate-600 border border-slate-200/80'"
+            class="shrink-0 px-3 py-1.5 rounded-full text-[11px] font-semibold transition active:scale-95 flex items-center gap-1"
+          >
+            <i :class="expenseCategoryConfig[cat]?.icon" class="text-[10px]"></i>
+            <span>{{ cat }}</span>
+          </button>
+        </div>
+
+        <div v-if="filteredExpenses.length === 0" class="bg-white rounded-2xl p-8 text-center border border-slate-100">
           <i class="fa-solid fa-receipt text-2xl text-slate-300 mb-2"></i>
-          <p class="text-xs text-slate-400">尚未有任何消費紀錄</p>
+          <p class="text-xs text-slate-400">
+            {{ expenseFilterCategory === '全部' ? '尚未有任何消費紀錄' : `「${expenseFilterCategory}」分類目前沒有消費紀錄` }}
+          </p>
         </div>
 
         <div
-          v-for="exp in expenses"
+          v-for="exp in filteredExpenses"
           :key="exp.id"
           class="bg-white rounded-2xl p-3.5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] border border-slate-100 flex items-center justify-between gap-3"
         >
           <div class="min-w-0 flex-1">
+            <!-- Expense Date & Category Badges -->
+            <div class="flex items-center gap-1.5 flex-wrap mb-1">
+              <span
+                :class="expenseCategoryConfig[exp.category || '其他']?.badge || 'bg-slate-100 text-slate-600 border-slate-200'"
+                class="text-[10px] font-semibold px-2 py-0.5 rounded-md border flex items-center gap-1"
+              >
+                <i :class="expenseCategoryConfig[exp.category || '其他']?.icon || 'fa-solid fa-receipt'" class="text-[9px]"></i>
+                <span>{{ exp.category || '其他' }}</span>
+              </span>
+              <span v-if="exp.date" class="text-[10px] font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md flex items-center gap-1">
+                <i class="fa-regular fa-calendar text-[9px] text-slate-400"></i>
+                <span>{{ formatShortDate(exp.date) }}</span>
+              </span>
+            </div>
+
             <h4 class="text-sm font-bold text-slate-800 truncate">{{ exp.title }}</h4>
             <div class="text-[11px] text-slate-500 mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
               <span><strong class="text-brand-700">{{ exp.payer }}</strong> 先付</span>
@@ -809,6 +890,45 @@
             </div>
 
             <form @submit.prevent="saveExpense" class="space-y-3.5">
+              <!-- Date & Category Row -->
+              <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">消費日期</label>
+                  <input v-model="expenseForm.date" type="date" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-semibold text-slate-800 focus:outline-none focus:border-brand-600" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">消費類別</label>
+                  <select v-model="expenseForm.category" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-semibold text-slate-800 focus:outline-none focus:border-brand-600">
+                    <option v-for="cat in expenseCategories" :key="'opt-' + cat" :value="cat">{{ cat }}</option>
+                  </select>
+                </div>
+              </div>
+
+              <!-- Quick Trip Date Pills -->
+              <div>
+                <div class="text-[10px] font-semibold text-slate-400 mb-1">快速選擇行程日期</div>
+                <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                  <button
+                    type="button"
+                    @click="expenseForm.date = getTodayIsoDate()"
+                    :class="expenseForm.date === getTodayIsoDate() ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600'"
+                    class="shrink-0 px-2.5 py-1 rounded-lg text-[10px] font-semibold transition active:scale-95"
+                  >
+                    今天
+                  </button>
+                  <button
+                    type="button"
+                    v-for="day in sortedDays"
+                    :key="'qdate-' + day"
+                    @click="expenseForm.date = getDayIsoDate(day)"
+                    :class="expenseForm.date === getDayIsoDate(day) ? 'bg-brand-700 text-white' : 'bg-brand-50 text-brand-800'"
+                    class="shrink-0 px-2.5 py-1 rounded-lg text-[10px] font-semibold transition active:scale-95"
+                  >
+                    Day {{ day }} ({{ getDayDateLabel(day).split(' ')[0] }})
+                  </button>
+                </div>
+              </div>
+
               <div>
                 <label class="block text-xs font-semibold text-slate-600 mb-1">消費項目</label>
                 <input v-model.trim="expenseForm.title" type="text" required placeholder="例如：建興酒家咖哩螃蟹、Grab 車資" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-brand-600" />
@@ -986,9 +1106,7 @@
     const L = window.L;
 
     // =========================================================================
-    // ★ FIREBASE 設定區（Key 就填在這裡！）
-    //   1. 在右側 Preview 預覽環境中會自動連線內建資料庫，可直接測試同步。
-    //   2. 若要下載 HTML 自行部署給朋友用，請把 Firebase Console 複製的 6 個欄位覆蓋貼在下方：
+    // ★ FIREBASE 設定區（請填入你原本的那組 6 個 Firebase Key，雲端資料都會完整保留！）
     // =========================================================================
     const MY_FIREBASE_CONFIG = {
       apiKey: "AIzaSyDHGJdYyIUzmQCNQlXoGcVgZ-ANbQzf72A",                        // 👈 貼上你的 apiKey
@@ -1016,7 +1134,7 @@
         auth = getAuth(firebaseApp);
         db = getFirestore(firebaseApp);
       } else {
-        firebaseInitError = '尚未填入 Firebase API Key，請參考說明將 MY_FIREBASE_CONFIG 替換為你的金鑰。';
+        firebaseInitError = '尚未填入 Firebase API Key，請將 MY_FIREBASE_CONFIG 替換為你的金鑰。';
       }
     } catch (err) {
       console.error('Firebase init error:', err);
@@ -1347,6 +1465,8 @@
         {
           id: 'exp-nye-1',
           title: 'Copper Beyond Buffet (已預付)',
+          category: '餐飲',
+          date: '2027-01-04',
           amount: 2998,
           currency: 'TWD',
           payer: '憲',
@@ -1371,28 +1491,56 @@
         // Core State
         const activeTab = ref('itinerary');
         const days = ref([1, 2, 3, 4, 5, 6, 7]);
-        const dayDates = {
-          1: '12/30 (三)',
-          2: '12/31 (四)',
-          3: '01/01 (五)',
-          4: '01/02 (六)',
-          5: '01/03 (日)',
-          6: '01/04 (一)',
-          7: '01/05 (二)'
-        };
         const selectedDay = ref(1);
         const itinerary = ref([]);
         const companions = ref([]);
         const expenses = ref([]);
         const exchangeRate = ref(0.95);
         const newCompanionName = ref('');
+        const expenseFilterCategory = ref('全部');
+
+        // Dynamic Trip Date Helpers (Base Day 1 = 2026-12-30)
+        const weekDaysZH = ['日', '一', '二', '三', '四', '五', '六'];
+        const getDateObjForDay = (dayNum) => {
+          const d = new Date(2026, 11, 30);
+          d.setDate(d.getDate() + (Number(dayNum) - 1));
+          return d;
+        };
+        const getDayDateLabel = (dayNum) => {
+          const d = getDateObjForDay(dayNum);
+          const mm = String(d.getMonth() + 1).padStart(2, '0');
+          const dd = String(d.getDate()).padStart(2, '0');
+          return `${mm}/${dd} (${weekDaysZH[d.getDay()]})`;
+        };
+        const getDayIsoDate = (dayNum) => {
+          const d = getDateObjForDay(dayNum);
+          const yyyy = d.getFullYear();
+          const mm = String(d.getMonth() + 1).padStart(2, '0');
+          const dd = String(d.getDate()).padStart(2, '0');
+          return `${yyyy}-${mm}-${dd}`;
+        };
+        const getTodayIsoDate = () => {
+          const now = new Date();
+          const yyyy = now.getFullYear();
+          const mm = String(now.getMonth() + 1).padStart(2, '0');
+          const dd = String(now.getDate()).padStart(2, '0');
+          return `${yyyy}-${mm}-${dd}`;
+        };
+        const formatShortDate = (isoStr) => {
+          if (!isoStr || typeof isoStr !== 'string') return '';
+          const parts = isoStr.split('-');
+          if (parts.length !== 3) return isoStr;
+          return `${parts[1]}/${parts[2]}`;
+        };
+
+        const sortedDays = computed(() => [...days.value].sort((a, b) => a - b));
 
         // Firebase Cloud Sync State
         const urlRoomParam = new URLSearchParams(window.location.search).get('room');
         const initialRoom = (urlRoomParam || '').trim().replace(/[^a-zA-Z0-9_-]/g, '') || 'bangkok-2026';
         const currentUser = ref(null);
         const currentUserId = computed(() => currentUser.value?.uid || '');
-        const syncStatus = ref('connecting'); // 'connecting' | 'connected' | 'error'
+        const syncStatus = ref('connecting');
         const syncErrorMsg = ref('');
         const currentRoomId = ref(initialRoom);
         const roomInput = ref(initialRoom);
@@ -1408,6 +1556,102 @@
           if (syncStatus.value === 'error') return '雲端資料庫未連線';
           return '正在連線至 Firebase 雲端資料庫...';
         });
+
+        // ==========================================
+        // LOCAL WEATHER ENGINE (Open-Meteo Free API)
+        // ==========================================
+        const weatherCache = ref({});
+        const fetchingWeatherKeys = new Set();
+
+        const getWeatherMeta = (code) => {
+          const c = Number(code);
+          if (c === 0) return { label: '晴朗', icon: 'fa-solid fa-sun', textClass: 'text-amber-600', bgClass: 'bg-amber-50/70 border-amber-200/60' };
+          if (c === 1 || c === 2) return { label: '晴時多雲', icon: 'fa-solid fa-cloud-sun', textClass: 'text-amber-600', bgClass: 'bg-amber-50/60 border-amber-200/50' };
+          if (c === 3) return { label: '多雲', icon: 'fa-solid fa-cloud', textClass: 'text-slate-600', bgClass: 'bg-slate-50 border-slate-200/70' };
+          if (c === 45 || c === 48) return { label: '有霧', icon: 'fa-solid fa-smog', textClass: 'text-slate-600', bgClass: 'bg-slate-50 border-slate-200/70' };
+          if ([51, 53, 55, 56, 57].includes(c)) return { label: '毛毛雨', icon: 'fa-solid fa-cloud-rain', textClass: 'text-sky-600', bgClass: 'bg-sky-50/70 border-sky-200/60' };
+          if ([61, 63, 65, 66, 67, 80, 81, 82].includes(c)) return { label: '陣雨', icon: 'fa-solid fa-cloud-showers-heavy', textClass: 'text-blue-600', bgClass: 'bg-blue-50/70 border-blue-200/60' };
+          if ([95, 96, 99].includes(c)) return { label: '雷陣雨', icon: 'fa-solid fa-cloud-bolt', textClass: 'text-indigo-600', bgClass: 'bg-indigo-50/70 border-indigo-200/60' };
+          return { label: '多雲時晴', icon: 'fa-solid fa-cloud-sun', textClass: 'text-teal-700', bgClass: 'bg-teal-50/60 border-teal-200/50' };
+        };
+
+        const getWeatherCoordsForItem = (item) => {
+          if (item.lat && item.lng) {
+            return { lat: Number(item.lat), lng: Number(item.lng), area: '' };
+          }
+          if (/台北|桃園|台灣|T1/i.test(item.title || '')) {
+            return { lat: 25.08, lng: 121.23, area: '桃園' };
+          }
+          return { lat: 13.75, lng: 100.50, area: '曼谷' };
+        };
+
+        const getWeatherCacheKey = (lat, lng) => `${Number(lat).toFixed(2)},${Number(lng).toFixed(2)}`;
+
+        const fetchWeatherByCoords = async (lat, lng) => {
+          const key = getWeatherCacheKey(lat, lng);
+          if (weatherCache.value[key] || fetchingWeatherKeys.has(key)) return;
+          fetchingWeatherKeys.add(key);
+
+          try {
+            const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,relative_humidity_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=16`;
+            const res = await fetch(url);
+            if (!res.ok) throw new Error('Weather API error');
+            const data = await res.json();
+            weatherCache.value = {
+              ...weatherCache.value,
+              [key]: data
+            };
+          } catch (err) {
+            console.warn('Weather fetch failed for', key, err);
+          } finally {
+            fetchingWeatherKeys.delete(key);
+          }
+        };
+
+        const getCardWeather = (item) => {
+          const coords = getWeatherCoordsForItem(item);
+          const key = getWeatherCacheKey(coords.lat, coords.lng);
+          const data = weatherCache.value[key];
+          if (!data) return null;
+
+          const itemDateIso = getDayIsoDate(item.day);
+          const dailyTimes = data.daily?.time || [];
+          const dayIndex = dailyTimes.indexOf(itemDateIso);
+
+          // If trip date is within the 16-day forecast window, display that exact day's forecast
+          if (dayIndex !== -1 && dayIndex > 0) {
+            const code = data.daily.weather_code?.[dayIndex];
+            const minT = Math.round(data.daily.temperature_2m_min?.[dayIndex] ?? 24);
+            const maxT = Math.round(data.daily.temperature_2m_max?.[dayIndex] ?? 32);
+            const meta = getWeatherMeta(code);
+            return {
+              ...meta,
+              tempDisplay: `${minT}~${maxT}°C`,
+              subText: coords.area ? `${coords.area}氣象預報` : '當地氣象預報',
+              tag: `${formatShortDate(itemDateIso)} 預報`
+            };
+          }
+
+          // Otherwise show live current local weather at the spot's coordinates
+          const curTemp = data.current?.temperature_2m;
+          const curHum = data.current?.relative_humidity_2m;
+          const curCode = data.current?.weather_code;
+          const todayMin = data.daily?.temperature_2m_min?.[0];
+          const todayMax = data.daily?.temperature_2m_max?.[0];
+          const meta = getWeatherMeta(curCode);
+
+          const rangeStr = (todayMin !== undefined && todayMax !== undefined)
+            ? `${Math.round(todayMin)}~${Math.round(todayMax)}°`
+            : '';
+          const humStr = curHum !== undefined ? `濕度 ${Math.round(curHum)}%` : '';
+
+          return {
+            ...meta,
+            tempDisplay: curTemp !== undefined ? `${Math.round(curTemp)}°C` : '--°C',
+            subText: [rangeStr, humStr].filter(Boolean).join(' · '),
+            tag: coords.area ? `${coords.area}即時` : '當地即時'
+          };
+        };
 
         // Map & GPS State
         let mapInstance = null;
@@ -1473,7 +1717,7 @@
         const itineraryForm = ref({ day: 1, time: '10:00', category: '景點', title: '', note: '', lat: null, lng: null });
 
         const expenseModal = ref({ open: false, isEdit: false, editId: null });
-        const expenseForm = ref({ title: '', amount: null, currency: 'THB', payer: '', splitAmong: [] });
+        const expenseForm = ref({ title: '', category: '餐飲', date: getTodayIsoDate(), amount: null, currency: 'THB', payer: '', splitAmong: [] });
 
         const confirmModal = ref({ open: false, title: '', message: '', onConfirm: null });
 
@@ -1485,6 +1729,18 @@
           '購物': { icon: 'fa-solid fa-bag-shopping', badge: 'bg-pink-50 text-pink-600', dot: '#EC4899' },
           '交通': { icon: 'fa-solid fa-train-subway', badge: 'bg-sky-50 text-sky-600', dot: '#0284C7' },
           '住宿': { icon: 'fa-solid fa-bed', badge: 'bg-indigo-50 text-indigo-600', dot: '#4F46E5' }
+        };
+
+        // Expense Categories Config
+        const expenseCategories = ['餐飲', '交通', '購物', '門票', '住宿', '按摩', '其他'];
+        const expenseCategoryConfig = {
+          '餐飲': { icon: 'fa-solid fa-utensils', badge: 'bg-orange-50 text-orange-600 border-orange-100' },
+          '交通': { icon: 'fa-solid fa-taxi', badge: 'bg-sky-50 text-sky-600 border-sky-100' },
+          '購物': { icon: 'fa-solid fa-bag-shopping', badge: 'bg-pink-50 text-pink-600 border-pink-100' },
+          '門票': { icon: 'fa-solid fa-ticket', badge: 'bg-teal-50 text-teal-700 border-teal-100' },
+          '住宿': { icon: 'fa-solid fa-bed', badge: 'bg-indigo-50 text-indigo-600 border-indigo-100' },
+          '按摩': { icon: 'fa-solid fa-spa', badge: 'bg-purple-50 text-purple-600 border-purple-100' },
+          '其他': { icon: 'fa-solid fa-receipt', badge: 'bg-slate-100 text-slate-600 border-slate-200' }
         };
 
         // Toast Helper
@@ -1523,7 +1779,6 @@
           if (unsubExpenses) { unsubExpenses(); unsubExpenses = null; }
         };
 
-        // Seed default 7-day Bangkok NYE itinerary into Firestore if room is brand new
         const seedRoomDefaultData = async (roomId) => {
           if (!currentUser.value || !db) return;
           const def = getDefaultData();
@@ -1549,7 +1804,6 @@
           await Promise.all([...itineraryPromises, ...expensePromises]);
         };
 
-        // Subscribe to real-time Firestore updates for the active room
         const subscribeToRoom = async (roomId) => {
           if (!currentUser.value || !db) return;
           detachListeners();
@@ -1563,13 +1817,17 @@
               await seedRoomDefaultData(roomId);
             }
 
-            // 1. Real-time Meta Listener (days, exchangeRate, companions)
+            // 1. Real-time Meta Listener
             unsubMeta = onSnapshot(
               metaRef,
               (snap) => {
                 if (snap.exists()) {
                   const data = snap.data();
-                  days.value = Array.isArray(data.days) && data.days.length ? data.days : [1, 2, 3, 4, 5, 6, 7];
+                  const nextDays = Array.isArray(data.days) && data.days.length ? data.days : [1, 2, 3, 4, 5, 6, 7];
+                  days.value = nextDays;
+                  if (!nextDays.includes(selectedDay.value)) {
+                    selectedDay.value = Math.min(...nextDays);
+                  }
                   exchangeRate.value = Number(data.exchangeRate) || 0.95;
                   companions.value = Array.isArray(data.companions) && data.companions.length ? data.companions : ['憲', '昱'];
                 }
@@ -1600,7 +1858,7 @@
               }
             );
 
-            // 3. Real-time Expenses Listener (sorted in JS memory)
+            // 3. Real-time Expenses Listener
             unsubExpenses = onSnapshot(
               getExpensesColRef(roomId),
               (snapshot) => {
@@ -1608,7 +1866,11 @@
                 snapshot.forEach((docSnap) => {
                   list.push({ id: docSnap.id, ...docSnap.data() });
                 });
-                list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+                list.sort((a, b) => {
+                  const dateCmp = (b.date || '').localeCompare(a.date || '');
+                  if (dateCmp !== 0) return dateCmp;
+                  return (b.createdAt || 0) - (a.createdAt || 0);
+                });
                 expenses.value = list;
                 syncStatus.value = 'connected';
               },
@@ -1625,12 +1887,10 @@
           }
         };
 
-        // Authenticate FIRST before any Firestore queries (Mandatory Rule 3)
         const initFirebaseAndSync = async () => {
           if (firebaseInitError || !auth || !db) {
             syncStatus.value = 'error';
             syncErrorMsg.value = firebaseInitError || 'Firebase 未正確初始化';
-            // Load default data in memory so UI remains previewable
             const def = getDefaultData();
             days.value = def.days;
             exchangeRate.value = def.exchangeRate;
@@ -1728,7 +1988,14 @@
 
         const resetDemoData = async () => {
           if (!currentUser.value || !db) {
-            showToast('尚未連線至雲端資料庫', 'fa-solid fa-circle-exclamation');
+            const def = getDefaultData();
+            days.value = def.days;
+            exchangeRate.value = def.exchangeRate;
+            companions.value = def.companions;
+            itinerary.value = def.itinerary;
+            expenses.value = def.expenses;
+            selectedDay.value = 1;
+            showToast('已重設預設曼谷行程');
             return;
           }
           try {
@@ -1775,7 +2042,7 @@
         };
 
         // ==========================================
-        // ITINERARY COMPUTED & METHODS
+        // ITINERARY COMPUTED & METHODS (WITH DELETE DAY)
         // ==========================================
         const currentDayItems = computed(() => {
           return itinerary.value
@@ -1783,24 +2050,78 @@
             .sort((a, b) => a.time.localeCompare(b.time));
         });
 
+        // Automatically fetch local weather whenever current day's items change
+        watch(currentDayItems, (items) => {
+          items.forEach((item) => {
+            const coords = getWeatherCoordsForItem(item);
+            fetchWeatherByCoords(coords.lat, coords.lng);
+          });
+        }, { immediate: true, deep: true });
+
         const getDayCount = (day) => itinerary.value.filter(i => i.day === day).length;
 
         const addDay = async () => {
           const nextDay = days.value.length > 0 ? Math.max(...days.value) + 1 : 1;
-          const updatedDays = [...days.value, nextDay];
+          const updatedDays = [...days.value, nextDay].sort((a, b) => a - b);
           days.value = updatedDays;
           selectedDay.value = nextDay;
           if (currentUser.value && db) {
             try {
-              await updateDoc(getMetaDocRef(currentRoomId.value), {
+              await setDoc(getMetaDocRef(currentRoomId.value), {
                 days: updatedDays,
                 updatedAt: Date.now()
-              });
+              }, { merge: true });
             } catch (err) {
               console.error('Add day sync error:', err);
             }
           }
           showToast(`已新增並同步 Day ${nextDay}`);
+        };
+
+        const confirmDeleteDay = (day) => {
+          if (days.value.length <= 1) {
+            showToast('至少需保留 1 天行程', 'fa-solid fa-circle-exclamation');
+            return;
+          }
+          const count = getDayCount(day);
+          const msg = count > 0
+            ? `確定要刪除 Day ${day} (${getDayDateLabel(day)}) 嗎？這一天裡面的 ${count} 筆行程也會一併刪除喔！`
+            : `Day ${day} (${getDayDateLabel(day)}) 目前沒有安排行程，確定要刪除這一天嗎？`;
+          openConfirm(`刪除 Day ${day}`, msg, () => deleteDay(day));
+        };
+
+        const deleteDay = async (day) => {
+          if (days.value.length <= 1) return;
+          const sorted = [...sortedDays.value];
+          const oldIdx = sorted.indexOf(day);
+          const updatedDays = sorted.filter(d => d !== day);
+          const nextSelected = updatedDays[Math.max(0, oldIdx - 1)] ?? updatedDays[0];
+
+          const itemsToRemove = itinerary.value.filter(i => i.day === day);
+          days.value = updatedDays;
+          selectedDay.value = nextSelected;
+          itinerary.value = itinerary.value.filter(i => i.day !== day);
+
+          if (currentUser.value && db) {
+            try {
+              const roomId = currentRoomId.value;
+              const delTasks = itemsToRemove.map(item =>
+                deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', `itinerary_${roomId}`, item.id))
+              );
+              await Promise.all([
+                ...delTasks,
+                setDoc(getMetaDocRef(roomId), {
+                  days: updatedDays,
+                  updatedAt: Date.now()
+                }, { merge: true })
+              ]);
+            } catch (err) {
+              console.error('Delete day sync error:', err);
+              showToast('刪除天數同步失敗', 'fa-solid fa-circle-exclamation');
+              return;
+            }
+          }
+          showToast(`已刪除 Day ${day} 並同步`, 'fa-solid fa-trash');
         };
 
         const openItineraryModal = (item = null) => {
@@ -1853,7 +2174,6 @@
           } catch (e) {
             console.warn('Nominatim geocode fallback used:', e);
           }
-          // Fallback to Bangkok Siam center with slight offset so pin is visible
           const jitter = () => (Math.random() - 0.5) * 0.012;
           return {
             lat: Number((13.7466 + jitter()).toFixed(5)),
@@ -1971,7 +2291,6 @@
 
           activeTileLayer = L.tileLayer(cfg.url, cfg.options).addTo(mapInstance);
 
-          // Automatic seamless fallback if a tile server fails
           activeTileLayer.on('tileerror', () => {
             tileErrorCount++;
             if (tileErrorCount === 3) {
@@ -2063,7 +2382,6 @@
             markerMap.set(item.id, marker);
           });
 
-          // Draw dashed route line connecting the day's itinerary spots
           if (latLngs.length > 1) {
             L.polyline(latLngs, {
               color: '#0F766E',
@@ -2088,7 +2406,6 @@
             attributionControl: false
           }).setView([13.7466, 100.5347], 12);
 
-          // Load English map tiles by default with Esri English & fallback layers
           applyTileLayer(mapStyleKey.value, false);
 
           polylinesLayer = L.layerGroup().addTo(mapInstance);
@@ -2110,7 +2427,6 @@
         const fitDayBounds = () => {
           if (!mapInstance) return;
           const pts = mapItems.value.map(i => [i.lat, i.lng]);
-          // Include user location in bounds only if user is within 50km of Bangkok
           if (userLocation.value.lat && userLocation.value.lng) {
             const distToBkk = calcDistanceMeters(userLocation.value.lat, userLocation.value.lng, 13.7466, 100.5347);
             if (distToBkk < 50000) {
@@ -2147,7 +2463,6 @@
           }
         };
 
-        // Render iOS Pulsing Blue GPS Dot + Accuracy Circle
         const renderUserLocationMarker = () => {
           if (!mapInstance || !userLocationLayer) return;
           userLocationLayer.clearLayers();
@@ -2155,7 +2470,6 @@
 
           const { lat, lng, accuracy } = userLocation.value;
 
-          // Translucent Accuracy Halo
           L.circle([lat, lng], {
             radius: Math.min(accuracy || 60, 400),
             color: '#3B82F6',
@@ -2164,7 +2478,6 @@
             fillOpacity: 0.14
           }).addTo(userLocationLayer);
 
-          // Pulsing Blue Dot
           const gpsIcon = L.divIcon({
             className: 'user-gps-div-icon',
             html: `<div class="user-gps-marker"><div class="user-gps-pulse"></div><div class="user-gps-dot"></div></div>`,
@@ -2214,7 +2527,6 @@
           navigator.geolocation.getCurrentPosition(
             (pos) => {
               handleGeoSuccess(pos, flyToUser);
-              // Start continuous watch
               if (geoWatchId !== null) navigator.geolocation.clearWatch(geoWatchId);
               geoWatchId = navigator.geolocation.watchPosition(
                 (p) => { if (!userLocation.value.isSimulated) handleGeoSuccess(p, false); },
@@ -2265,7 +2577,6 @@
           }
         };
 
-        // Watch Tab Switching: CRITICAL fix for blank Leaflet map
         watch(activeTab, (newTab) => {
           if (newTab === 'map') {
             nextTick(() => {
@@ -2281,7 +2592,6 @@
           }
         });
 
-        // Watch Day Change or Itinerary Edits -> Auto Re-pin Map
         watch([selectedDay, itinerary], () => {
           selectedMapItemId.value = null;
           if (activeTab.value === 'map' && mapInstance) {
@@ -2298,6 +2608,11 @@
           if (isNaN(val) || !isFinite(val)) return '0';
           return Math.round(val).toLocaleString('en-US');
         };
+
+        const filteredExpenses = computed(() => {
+          if (expenseFilterCategory.value === '全部') return expenses.value;
+          return expenses.value.filter(e => (e.category || '其他') === expenseFilterCategory.value);
+        });
 
         const totalSpentTHB = computed(() => {
           const rate = exchangeRate.value || 0.95;
@@ -2375,10 +2690,10 @@
           newCompanionName.value = '';
           if (currentUser.value && db) {
             try {
-              await updateDoc(getMetaDocRef(currentRoomId.value), {
+              await setDoc(getMetaDocRef(currentRoomId.value), {
                 companions: updated,
                 updatedAt: Date.now()
-              });
+              }, { merge: true });
             } catch (err) {
               console.error('Add companion error:', err);
             }
@@ -2400,10 +2715,10 @@
           companions.value = updated;
           if (currentUser.value && db) {
             try {
-              await updateDoc(getMetaDocRef(currentRoomId.value), {
+              await setDoc(getMetaDocRef(currentRoomId.value), {
                 companions: updated,
                 updatedAt: Date.now()
-              });
+              }, { merge: true });
             } catch (err) {
               console.error('Remove companion error:', err);
             }
@@ -2416,6 +2731,8 @@
             expenseModal.value = { open: true, isEdit: true, editId: exp.id };
             expenseForm.value = {
               title: exp.title,
+              category: exp.category || '其他',
+              date: exp.date || getDayIsoDate(selectedDay.value),
               amount: exp.amount,
               currency: exp.currency || 'THB',
               payer: exp.payer,
@@ -2425,6 +2742,8 @@
             expenseModal.value = { open: true, isEdit: false, editId: null };
             expenseForm.value = {
               title: '',
+              category: '餐飲',
+              date: getDayIsoDate(selectedDay.value),
               amount: null,
               currency: 'THB',
               payer: companions.value[0] || '',
@@ -2462,6 +2781,8 @@
 
           const payload = {
             title: expenseForm.value.title,
+            category: expenseForm.value.category || '其他',
+            date: expenseForm.value.date || getTodayIsoDate(),
             amount: Number(expenseForm.value.amount),
             currency: expenseForm.value.currency,
             payer: expenseForm.value.payer,
@@ -2536,12 +2857,20 @@
         return {
           activeTab,
           days,
-          dayDates,
+          sortedDays,
           selectedDay,
+          getDayDateLabel,
+          getDayIsoDate,
+          getTodayIsoDate,
+          formatShortDate,
           itinerary,
           currentDayItems,
           companions,
           expenses,
+          filteredExpenses,
+          expenseFilterCategory,
+          expenseCategories,
+          expenseCategoryConfig,
           exchangeRate,
           newCompanionName,
           syncStatus,
@@ -2558,6 +2887,7 @@
           categories,
           categoryConfig,
           bangkokPresets,
+          getCardWeather,
           mapItems,
           selectedMapItemId,
           carouselRef,
@@ -2578,6 +2908,7 @@
           settlements,
           getDayCount,
           addDay,
+          confirmDeleteDay,
           openItineraryModal,
           applyPresetSpot,
           saveItinerary,
